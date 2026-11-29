@@ -1,26 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#1a1a2e"/>
-      <stop offset="100%" style="stop-color:#16213e"/>
+    <linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#242447"/>
+      <stop offset="100%" stop-color="#121225"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#f59e0b"/>
-      <stop offset="50%" style="stop-color:#d97706"/>
-      <stop offset="100%" style="stop-color:#b45309"/>
-    </linearGradient>
-    <linearGradient id="goldLight" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" style="stop-color:#fbbf24"/>
-      <stop offset="100%" style="stop-color:#f59e0b"/>
+    <linearGradient id="markA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8D36A"/>
+      <stop offset="100%" stop-color="#E29A16"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
-  <rect x="100" y="320" width="48" height="80" rx="8" fill="url(#gold)" opacity="0.4"/>
-  <rect x="172" y="270" width="48" height="130" rx="8" fill="url(#gold)" opacity="0.55"/>
-  <rect x="244" y="220" width="48" height="180" rx="8" fill="url(#gold)" opacity="0.7"/>
-  <rect x="316" y="180" width="48" height="220" rx="8" fill="url(#gold)" opacity="0.85"/>
-  <rect x="388" y="140" width="48" height="260" rx="8" fill="url(#gold)"/>
-  <polyline points="124,300 196,255 268,210 340,170 412,125" fill="none" stroke="url(#goldLight)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <polygon points="412,125 430,115 420,140" fill="#fbbf24"/>
-  <text x="256" y="115" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="80" fill="#fbbf24" opacity="0.9">T</text>
+  <rect width="1024" height="1024" fill="url(#bgA)"/>
+  <!-- Geometric T: rounded outer terminals, sharp inner junctions.
+       Crossbar 228–796 × 308–464; stem 438–586 × 464–820. -->
+  <path fill="url(#markA)" d="
+    M 260 308
+    L 764 308
+    A 32 32 0 0 1 796 340
+    L 796 432
+    A 32 32 0 0 1 764 464
+    L 586 464
+    L 586 788
+    A 32 32 0 0 1 554 820
+    L 470 820
+    A 32 32 0 0 1 438 788
+    L 438 464
+    L 260 464
+    A 32 32 0 0 1 228 432
+    L 228 340
+    A 32 32 0 0 1 260 308
+    Z"/>
 </svg>
