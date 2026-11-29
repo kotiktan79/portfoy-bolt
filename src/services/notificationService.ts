@@ -19,8 +19,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
 export function showNotification(title: string, options?: NotificationOptions): void {
   if (Notification.permission === 'granted') {
     new Notification(title, {
-      icon: '/favicon.ico',
-      badge: '/favicon.ico',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       ...options,
     });
   }
