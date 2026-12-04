@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState } from 'react';
+import { useMemo, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useSpring, useTransform } from 'framer-motion';
 import { dayPct } from '../lib/eurPnl';
@@ -7,6 +7,7 @@ import { Holding } from '../lib/supabase';
 import { computePortfolioMetrics, computeHoldingMetrics, computePassiveYearlyUSD } from '../lib/portfolioMetrics';
 
 interface HeroDashboardProps {
+  portfolioNote?: ReactNode;
   holdings: Holding[];
   totalCashValue: number;
   dailyChange?: number;          // KAPANMIŞ günün kârı (snapshot farkı) — gün içinde sabit
@@ -94,6 +95,7 @@ const item = {
 };
 
 export default function HeroDashboard({
+  portfolioNote,
   holdings,
   totalCashValue,
   dailyChange,
@@ -260,6 +262,8 @@ export default function HeroDashboard({
           )}
         </div>
       </motion.div>
+
+      {portfolioNote}
 
       {/* KPI Kartları — Tarot kart hissi */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

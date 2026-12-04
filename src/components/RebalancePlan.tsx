@@ -1,3 +1,4 @@
+import { CashContents } from './CashContents';
 import { useMemo } from 'react';
 import { Target, ArrowUpCircle, ArrowDownCircle, Lock, CalendarClock } from 'lucide-react';
 import { Holding } from '../lib/supabase';
@@ -22,6 +23,7 @@ export function RebalancePlan({ holdings, totalCashValue }: { holdings: Holding[
       <p className="text-[11px] text-slate-500 dark:text-gray-400 mb-3">
         Portföy {fmtEUR(model.totalEUR)} (kasa ve Ev Parası hariç). Bant dışına çıkınca uyarı; somut al/sat yalnız sapma ±10 puanı geçince.
       </p>
+      <p className="mb-3 text-xs font-medium text-slate-600 dark:text-gray-300">Ev Parası ve kasa dengelemeye dahil değil.</p>
       {!(getFxRatesFromHoldings(holdings).eur > 0) && (
         <p className="text-[11px] text-amber-700 dark:text-amber-300 mb-2">Euro kuru yok. Son gerçek kur da yoksa usd ile çarpılarak euro uydurulmaz.</p>
       )}
@@ -61,6 +63,7 @@ export function RebalancePlan({ holdings, totalCashValue }: { holdings: Holding[
               {r.outsideBand ? ' · bant dışı' : ' · bant içinde'}
               {r.hint ? ` · ${r.hint}` : ''}
             </p>
+            {r.key === 'currency' && <CashContents holdings={holdings} />}
           </div>
         ))}
       </div>

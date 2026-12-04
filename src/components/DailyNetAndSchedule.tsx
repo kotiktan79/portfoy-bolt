@@ -5,7 +5,7 @@ import { computePortfolioMetrics } from '../lib/portfolioMetrics';
 import { getDailyBreakdownFlowEUR } from '../services/eurPnlService';
 import { dayInTZ } from '../lib/eurPnl';
 import { loadDailyChangeBasis } from '../services/dailyNetChangeService';
-import { dailyNetChange, officialDailyChange } from '../lib/dailyNetChange';
+import { dailyNetChange, officialDailyChange, dailyChangeDisplay } from '../lib/dailyNetChange';
 import { dailyBreakdown, topWithOthers, closePricesAt } from '../lib/dailyBreakdown';
 import { investmentSchedule, ScheduleBuy } from '../lib/investmentSchedule';
 import { INVESTMENT_SCHEDULE } from '../config';
@@ -31,16 +31,28 @@ export function DailyNetChangeCard({ holdings }: { holdings: Holding[] }) {
   });
   const { r, official, b, report, today } = resource.data ?? {};
   const error = resource.error;
+  const display = r ? dailyChangeDisplay(r, b) : null;
   const pos = (r?.changeEUR ?? 0) >= 0;
   return (
     <div className={card}>
       <div className="text-sm font-semibold text-ink-700 dark:text-gold-100">Günlük net değişim</div>
       <div className="text-xs text-ink-500 dark:text-gold-200/60">{r?.estimated ? `Tahmini · ${today} · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : 'Kapanış verisi bekleniyor'}</div>
-      {r ? (
-        <div className={`mt-2 text-2xl font-bold ${pos ? 'text-emerald-600' : 'text-rose-600'}`}>
-          {pos ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {r.changePct != null && <span className="text-base">({pos ? '+' : '−'}%{Math.abs(r.changePct).toFixed(2).replace('.', ',')})</span>}
+      {r && display ? (<>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div className="rounded-xl bg-slate-50 dark:bg-ink-800/60 p-3">
+            <div className="text-xs font-medium text-ink-600 dark:text-gold-100">Piyasa kâr/zararı</div>
+            <div aria-label="Piyasa kâr/zararı tutarı" className={`mt-1 text-2xl font-bold tabular-nums ${display.marketEUR == null ? 'text-ink-500' : display.marketEUR >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{display.marketEUR == null ? '—' : sgn(display.marketEUR)}</div>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-ink-800/60 p-3">
+            <div className="text-xs font-medium text-ink-600 dark:text-gold-100">Para giriş/çıkışı (kâr değil)</div>
+            <div aria-label="Para giriş/çıkışı tutarı" className="mt-1 text-2xl font-bold tabular-nums text-ink-700 dark:text-gold-100">{display.flowEUR == null ? '—' : sgn(display.flowEUR)}</div>
+          </div>
         </div>
-      ) : <div className="mt-2 text-sm text-ink-500">{error ? 'Günlük değişim okunamadı.' : 'hesaplanıyor…'}</div>}
+        {display.flowEUR == null && <p className="mt-1 text-xs text-ink-500 dark:text-gold-200/60">Para akışı ayrıntısı yok.</p>}
+        <div className="mt-2 text-xs text-ink-500 dark:text-gold-200/60">
+          Toplam değişim: <span className="tabular-nums">{pos ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> {r.changePct != null && <span>({pos ? '+' : '−'}%{Math.abs(r.changePct).toFixed(2).replace('.', ',')})</span>}
+        </div>
+      </>) : <div className="mt-2 text-sm text-ink-500">{error ? 'Günlük değişim okunamadı.' : 'hesaplanıyor…'}</div>}
       {r?.estimated && r.nowEUR != null && r.prevEUR != null && <div className="text-xs text-ink-500 dark:text-gold-200/60 mt-1">Şimdi {eur(r.nowEUR)} · önceki kapanış {eur(r.prevEUR)} (kendi günlerinin kuruyla)</div>}
       {official && r?.estimated && <p className="mt-1 text-xs">Son resmi kapanış ({report?.report_date}): {official.changeEUR < 0 ? '−' : '+'}€{Math.abs(official.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
       {b && <Breakdown b={b} open={open} setOpen={setOpen} />}

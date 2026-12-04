@@ -65,6 +65,17 @@ describe('günlük net değişim kaynağı', () => {
     expect(screen.getByText('Nereden geldi? (canlı)')).toBeInTheDocument();
     expect(screen.getByText('−€372,87')).toBeInTheDocument();
   });
+  it('piyasa ve para çıkışını iki başlıkta gösterir; toplam aynı kalır', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-05T10:00:00Z'));
+    const holdings = [{ ...salaryHoldings[0], quantity: 86749, current_price: 50 }];
+    vi.mocked(loadDailyChangeBasis).mockResolvedValue({ ...basis, report: null, snap: { ...basis.snap, v: 5000000 } });
+    vi.mocked(getDailyBreakdownFlowEUR).mockResolvedValueOnce(-12502);
+    render(<DailyNetChangeCard holdings={holdings} />);
+    expect(await screen.findByLabelText('Piyasa kâr/zararı tutarı')).toHaveTextContent('−€749');
+    expect(screen.getByLabelText('Para giriş/çıkışı tutarı')).toHaveTextContent('−€12.502');
+    expect(screen.getByText('−€13.251,00')).toBeInTheDocument();
+    expect(screen.getByText(/Tahmini/)).toBeInTheDocument();
+  });
   it('dakikalık yenileme beklerken veya hata verince önceki tutar ve DOM korunur', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-09T19:00:00Z'));
     let resolve!: (value: typeof basis) => void;

@@ -1,3 +1,4 @@
+import { CashContents } from './CashContents';
 import { Holding } from '../lib/supabase';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { TrendingUp, TrendingDown, PieChart as PieIcon } from 'lucide-react';
@@ -128,6 +129,7 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
       </div>
 
       <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+        <p className="text-sm font-medium text-slate-600 dark:text-gray-300">Ev Parası ve kasa dengelemeye dahil değil.</p>
         {/* Total Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
@@ -251,6 +253,7 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
                           <div className="w-3 h-3 rounded-full" style={{ backgroundColor: asset.color }}></div>
                           <span className="font-medium text-sm sm:text-base text-gray-900 dark:text-gray-100">{asset.typeName}</span>
                         </div>
+                        {asset.type === 'currency' && <CashContents holdings={holdings} />}
                       </td>
                       <td className="px-4 py-4 text-right text-sm sm:text-base text-gray-700 dark:text-gray-300">{asset.count}</td>
                       <td className="px-4 py-4 text-right text-sm sm:text-base text-gray-700 dark:text-gray-300">{fmtTRY0(asset.investment)}</td>

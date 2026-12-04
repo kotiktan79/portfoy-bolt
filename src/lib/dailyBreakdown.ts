@@ -44,6 +44,11 @@ export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, n
   return { rows, fxEUR: fxTRY, flowEUR, gapEUR: (prevSumTRY - snapshotTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - snapshotTRY / prev.eur };
 }
 
+/** Mevcut satırları yalnız ekranda gruplar; toplam ve kâr motoru değişmez. */
+export function groupDailyBreakdown(b: DailyBreakdown) {
+  return { marketEUR: b.rows.reduce((sum, row) => sum + row.eur, 0) + b.fxEUR + b.gapEUR, flowEUR: b.flowEUR, totalEUR: b.totalEUR };
+}
+
 /** Yalnız döküm için: liveEurGain'in akış cebiri; kâr motorunu değiştirmez.
  * Önceki döviz maliyetinin kur kayması, realize ve kasa ödemesi yeni alım değildir. */
 export function breakdownFlowEUR(model: EurModel, inp: LiveGainInput): number | null {

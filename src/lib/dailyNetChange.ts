@@ -1,3 +1,5 @@
+import { groupDailyBreakdown, type DailyBreakdown } from './dailyBreakdown';
+
 export interface DailyNetChange {
   nowEUR: number | null; prevEUR: number | null; changeEUR: number; changePct: number | null; prevDate: string;
   estimated: boolean;
@@ -17,4 +19,10 @@ export function officialDailyChange(report: DailyClose | null): DailyNetChange |
   if (report?.pnl_eur_day == null || !Number.isFinite(Number(report.pnl_eur_day))) return null;
   return { nowEUR: report.wealth_eur ?? null, prevEUR: null, changeEUR: Number(report.pnl_eur_day), changePct: null,
     prevDate: report.report_date, estimated: false };
+}
+
+/** Sadece sunum. Resmi kapanışın kârı zaten rapordadır; akış bilinmiyorsa 0 uydurulmaz. */
+export function dailyChangeDisplay(change: DailyNetChange, breakdown: DailyBreakdown | null | undefined) {
+  if (breakdown) return groupDailyBreakdown(breakdown);
+  return { marketEUR: change.estimated ? null : change.changeEUR, flowEUR: null, totalEUR: change.changeEUR };
 }
