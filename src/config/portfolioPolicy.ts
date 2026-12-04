@@ -13,6 +13,9 @@
 //
 // Hisse hedefinin içinde (bilgi, ayrı bant değil): küresel ETF ~%75, TL hisse ~%25.
 
+// Yalnız Türkiye evi bilgi kartı. Holding değildir; hiçbir hesap girdisine eklenmez.
+export const HOUSE_NOTE = Object.freeze({ costTRY: 700_000, valueTRY: 3_400_000, paidOn: '2026-12-04' });
+
 export interface AllocationBand {
   min: number;
   max: number;

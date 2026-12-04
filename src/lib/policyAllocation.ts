@@ -48,3 +48,16 @@ export function policySnapshot(holdings: Holding[], asOf: Date = new Date()): Po
   const plan = planRebalance({ valuesEUR: values, xeonEUR, asOf });
   return { ...plan, totalTRY, eurRate: eur, xeonEUR, houseMoneyEUR, houseMoneyTRY };
 }
+
+/** Nakit satırının içeriği; mevcut payda/hedef/öneri hesaplarına girmez. */
+export function policyCashContents(holdings: Holding[]): { symbol: string; eur: number | null }[] {
+  const fx = getFxRatesFromHoldings(holdings);
+  const bySymbol = new Map<string, number>();
+  for (const h of holdings) {
+    if (isClosedHolding(h) || allocationClassFor(h) !== 'currency') continue;
+    const raw = String(h.symbol || '').trim().toUpperCase();
+    const symbol = raw === 'EUR' ? 'EURO' : raw;
+    bySymbol.set(symbol, (bySymbol.get(symbol) || 0) + holdingValueTRY(h, fx));
+  }
+  return Array.from(bySymbol, ([symbol, value]) => ({ symbol, eur: fx.eur > 0 ? value / fx.eur : null })).sort((a, b) => a.symbol.localeCompare(b.symbol));
+}

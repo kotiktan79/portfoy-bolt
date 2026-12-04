@@ -12,7 +12,7 @@ import { effectiveAssetType } from '../config/portfolioPolicy';
 import { assetColor, fmtQty, fmtPrice } from '../lib/chartTheme';
 import { assetName } from '../lib/assetNames';
 import { StaleBadge } from './StaleBadge';
-import { holdingPriceDay, isPriceStale } from '../lib/freshness';
+import { holdingPriceDay, isHoldingPriceOld } from '../lib/freshness';
 import { dayInTZ } from '../lib/eurPnl';
 
 // Varlık tipi renk noktası — palet light/dark için farklı step kullanır,
@@ -139,10 +139,10 @@ export const HoldingRow = memo(function HoldingRow({ holding, onEdit, onDelete, 
         {/* Varlik */}
         <td className="px-3 md:px-5 py-3 md:py-4">
           <div className="flex flex-col">
-            <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white flex items-center gap-1.5">
+            <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white flex flex-wrap items-center gap-1.5">
               <TypeDot assetType={effectiveAssetType(holding.asset_type, holding.symbol)} />
               {holding.symbol}
-              {isPriceStale(holdingPriceDay(holding), dayInTZ(new Date())) && <StaleBadge kind="price" />}
+              {isHoldingPriceOld(holding, dayInTZ(new Date())) && <StaleBadge kind="price" priceDay={holdingPriceDay(holding)} />}
             </span>
             <span className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 pl-[14px]">{assetName(holding.symbol, holding.price_notes)} · {getAssetTypeLabel(holding.asset_type)}</span>
             {holding.price_notes && (

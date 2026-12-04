@@ -2,6 +2,17 @@
 // Hafta sonu işlem günü sayılmaz. Bilinmeyen tarih rozet basmaz.
 
 export const RESEARCH_STALE_DAYS = 7;
+export const OLD_PRICE_DAYS = 7;
+
+/** Ana sayfa fiyat uyarısı: yalnız pozitif adet; hafta sonu dahil 7 günden eski. */
+export function isHoldingPriceOld(
+  holding: { quantity?: number | string | null; manual_price?: boolean | null; manual_price_updated_at?: string | null; updated_at?: string | null },
+  today: string,
+): boolean {
+  if (!(Number(holding.quantity) > 0)) return false;
+  const day = holdingPriceDay(holding);
+  return !!day && researchAgeDays(day, today) > OLD_PRICE_DAYS;
+}
 
 function utcDay(iso: string): Date {
   return new Date(iso.slice(0, 10) + 'T00:00:00Z');

@@ -9,6 +9,8 @@ import { getCurrencySymbol } from '../services/currencyService';
 import { displayCurrency, nativeUnrealized } from '../lib/holdingPnl';
 import { assetName } from '../lib/assetNames';
 import { StaleBadge } from './StaleBadge';
+import { holdingPriceDay, isHoldingPriceOld } from '../lib/freshness';
+import { dayInTZ } from '../lib/eurPnl';
 import { ASSET_TYPE_LABELS } from '../constants/assetTypes';
 import { effectiveAssetType } from '../config/portfolioPolicy';
 import { Sparkline } from './ui/Sparkline';
@@ -77,7 +79,7 @@ export function HoldingCard({ holding, sparklineData, rank, onEdit, onDelete, on
         )}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <div className={`p-1.5 rounded-lg ${toneClass}`}>
                 <Icon size={14} />
               </div>
@@ -85,7 +87,7 @@ export function HoldingCard({ holding, sparklineData, rank, onEdit, onDelete, on
               <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${toneClass}`}>
                 {typeLabel}
               </span>
-              {stalePrice && <StaleBadge kind="price" />}
+              {Number(holding.quantity) > 0 && (stalePrice || isHoldingPriceOld(holding, dayInTZ(new Date()))) && <StaleBadge kind="price" priceDay={holdingPriceDay(holding)} />}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">{assetName(holding.symbol, holding.price_notes)}</p>
             <div className="flex items-baseline gap-1.5">

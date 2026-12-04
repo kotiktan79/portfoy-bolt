@@ -1,3 +1,5 @@
+import { HouseNoteCard } from '../components/HouseNoteCard';
+import { StalePriceSummary } from '../components/StalePriceSummary';
 import { CashLedgerPanel } from '../components/CashLedgerPanel';
 import { ManualPriceSummary } from '../components/ManualPriceWarning';
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
@@ -153,6 +155,7 @@ export default function HomePage() {
             }}
           />
           <ManualPriceSummary holdings={holdings} />
+          <StalePriceSummary holdings={holdings} />
 
           {/* Dashboard Content - Kiranism grid layout */}
           <div className="px-3 md:px-5 pt-4 pb-2 space-y-4">
@@ -163,6 +166,7 @@ export default function HomePage() {
             {/* Hero — Tremor modern dashboard */}
             {holdings.length > 0 && (<>
               <HomeLiveOverview
+                portfolioNote={<HouseNoteCard />}
                 holdings={holdings}
                 totalCashValue={totalCashValue}
                 dailyChange={livePnlData?.daily.change}
@@ -178,6 +182,8 @@ export default function HomePage() {
                 totalPnLPct={totalProfitLossPercent}
               />
             </>)}
+
+            {holdings.length === 0 && <HouseNoteCard />}
 
             {holdings.length > 0 && <CashDistributionCard holdings={holdings} />}
 
