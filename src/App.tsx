@@ -7,6 +7,7 @@ import Layout from './components/Layout';
 import AuthGate from './components/AuthGate';
 
 // Lazy load all pages for optimal bundle splitting
+const HoldingsPage = lazy(() => import('./pages/HoldingsPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AIAdvisorPage = lazy(() => import('./pages/AIAdvisorPage'));
 const AllocationPage = lazy(() => import('./pages/AllocationPage'));
@@ -57,6 +58,7 @@ function App() {
           <Route path="/live" element={<SafePage><LivePage /></SafePage>} />
           <Route element={<Layout />}>
             <Route path="/" element={<SafePage><HomePage /></SafePage>} />
+            <Route path="/holdings" element={<SafePage><HoldingsPage /></SafePage>} />
             <Route path="/ai-advisor" element={<SafePage><AIAdvisorPage /></SafePage>} />
             <Route path="/allocation" element={<SafePage><AllocationPage /></SafePage>} />
             <Route path="/performance" element={<SafePage><PerformancePage /></SafePage>} />

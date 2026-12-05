@@ -14,7 +14,7 @@ const eur = (n: number) => `€${Math.round(Math.abs(n)).toLocaleString('tr-TR')
 const trDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 const card = 'rounded-2xl border border-gold-200/60 dark:border-gold-900/40 bg-white/70 dark:bg-ink-900/60 p-4';
 
-export function DailyNetChangeCard({ holdings }: { holdings: Holding[] }) {
+export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' }) {
   const [open, setOpen] = useState(false);
   const resource = useSilentRefresh(async () => {
     const today = dayInTZ(new Date());
@@ -33,6 +33,21 @@ export function DailyNetChangeCard({ holdings }: { holdings: Holding[] }) {
   const error = resource.error;
   const display = r ? dailyChangeDisplay(r, b) : null;
   const pos = (r?.changeEUR ?? 0) >= 0;
+  if (variant === 'home') return <section aria-label="Günlük değişim">
+    <div className="mb-3 text-xs text-slate-500 dark:text-slate-400">{r?.estimated ? `Tahmini · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</div>
+    <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+        <p className="min-h-10 text-xs text-slate-500 dark:text-slate-400 sm:min-h-0">Piyasa kâr/zararı</p>
+        <p aria-label="Piyasa kâr/zararı tutarı" className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${display?.marketEUR == null ? 'text-slate-400' : display.marketEUR >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{display?.marketEUR == null ? '—' : sgn(display.marketEUR)}</p>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+        <p className="min-h-10 text-xs text-slate-500 dark:text-slate-400 sm:min-h-0">Para giriş/çıkışı <span className="whitespace-nowrap">(kâr değil)</span></p>
+        <p aria-label="Para giriş/çıkışı tutarı" className="mt-2 text-2xl font-semibold tracking-tight text-slate-800 tabular-nums dark:text-slate-100 sm:text-3xl">{display?.flowEUR == null ? '—' : sgn(display.flowEUR)}</p>
+      </div>
+    </div>
+    {r && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Toplam değişim: {r.changeEUR >= 0 ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{display?.flowEUR == null ? ' · Para akışı ayrıntısı yok.' : ''}</p>}
+    {b && <details className="mt-2 text-xs text-slate-500 dark:text-slate-400"><summary className="min-h-11 cursor-pointer py-3">Günlük döküm</summary><Breakdown b={b} open={open} setOpen={setOpen} /></details>}
+  </section>;
   return (
     <div className={card}>
       <div className="text-sm font-semibold text-ink-700 dark:text-gold-100">Günlük net değişim</div>

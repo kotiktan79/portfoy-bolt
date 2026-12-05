@@ -1,0 +1,26 @@
+/* Yalnız yeni ana sayfa. Mevcut kartların veri/işlem davranışları korunur. */
+[data-home-redesign] .home-income section[aria-labelledby="bu-ay-maas-title"] {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+[data-home-redesign] .home-income h2,
+[data-home-redesign] .home-income h3 {
+  font-size: 0.875rem;
+}
+[data-home-redesign] p[role="status"] {
+  margin-left: 0;
+  margin-right: 0;
+  font-size: 0.75rem;
+}
+[data-home-redesign] section[aria-label="Türkiye evi"] {
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: white;
+}
+.dark [data-home-redesign] section[aria-label="Türkiye evi"] {
+  background: #0f172a;
+  border-color: #1e293b;
+}
