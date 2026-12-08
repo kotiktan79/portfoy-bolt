@@ -12,6 +12,15 @@ export const FX_STALE_HOURS = 6;
 // Canlı tik kaynağı (Yahoo) birincilden bu kadar uzaksa ikinci bir kaynakla doğrulanmalı.
 export const FX_TICK_LIMIT = 0.0015; // %0.15
 export const FX_TICK_SOURCES = ['yahoo'];
+// 2026-12-07: kapanış 55.1737 (open.er, 00:02 UTC günlük kur) yazdı; Yahoo ~55.49, ECB 55.4345.
+// "Son iyi kur" bir önceki günün open.er değeriydi (55.1730) — takılı birincille aynı seri.
+// Bu yüzden gün içi hareket "son iyi kurdan daha uzak" sayılıp reddedildi, euro hareketi ertesi güne kaydı.
+// Son iyi kur birincilden bu kadar yakınsa bağımsız bir hakem değildir; o karşılaştırma yapılmaz.
+// %1 sıçrama sınırı ve Yahoo tik doğrulaması aynen kalır.
+export const FX_LAST_GOOD_MIN_GAP = 0.001; // %0.1
+// open.er günde bir kez (≈00:00 UTC) yenilenir. Kaynağın kendi zamanı bundan eskiyse,
+// kayıt geçmişi kısa olsa da birincil bayat sayılır.
+export const FX_PRIMARY_MAX_AGE_HOURS = 6;
 
 export interface FxSample {
   rate: number;
@@ -74,12 +83,16 @@ export function decideFxRate(input: {
   /** Yedekten bağımsız ikinci kaynak (Frankfurter/ECB) — yalnız tik doğrulaması için. */
   confirm?: number | null;
   confirmName?: string | null;
+  /** Birincil kaynağın kendi yayın zamanı (open.er time_last_update), ms. */
+  primaryUpdatedAt?: number | null;
 }): FxDecision {
   const now = input.now ?? Date.now();
   const primary = positive(input.primary) ? input.primary : null;
   const secondary = positive(input.secondary) ? input.secondary : null;
   const name = input.secondaryName || 'yedek';
-  const stale = primary != null && isStuckPrimary(primary, input.recent ?? [], now);
+  const sourceOld = primary != null && positive(input.primaryUpdatedAt)
+    && now - input.primaryUpdatedAt >= FX_PRIMARY_MAX_AGE_HOURS * 3_600_000;
+  const stale = primary != null && (sourceOld || isStuckPrimary(primary, input.recent ?? [], now));
   const deviation = primary != null && secondary != null
     ? Math.abs(primary - secondary) / secondary
     : null;
@@ -134,7 +147,8 @@ export function decideFxRate(input: {
     if (lastGood) {
       const primaryMove = Math.abs(primary - lastGood.rate) / lastGood.rate;
       const secondaryMove = Math.abs(secondary - lastGood.rate) / lastGood.rate;
-      if (secondaryMove > 0.01 || secondaryMove > primaryMove) {
+      const lastGoodIndependent = Math.abs(lastGood.rate - primary) / primary > FX_LAST_GOOD_MIN_GAP;
+      if (secondaryMove > 0.01 || (lastGoodIndependent && secondaryMove > primaryMove)) {
         const why = secondaryMove > 0.01
           ? 'son iyi kura göre %1 üstü sıçrama'
           : 'son iyi kurdan birincilden daha uzak';

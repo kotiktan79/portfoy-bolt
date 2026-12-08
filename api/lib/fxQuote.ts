@@ -92,9 +92,16 @@ export function parseEcbObservation(csv: string): number | null {
 }
 
 export async function fetchOpenErTry(currency: string): Promise<number | null> {
+  return (await fetchOpenErTryQuote(currency))?.rate ?? null;
+}
+
+/** open.er kuru + kaynağın kendi yayın zamanı (ms). Günlük kur: ≈00:00 UTC'de yenilenir. */
+export async function fetchOpenErTryQuote(currency: string): Promise<{ rate: number; updatedAt: number | null } | null> {
   const body = await getJson(`https://open.er-api.com/v6/latest/${encodeURIComponent(currency)}`);
   const rate = Number((body as { rates?: { TRY?: unknown } } | null)?.rates?.TRY);
-  return positive(rate) ? rate : null;
+  if (!positive(rate)) return null;
+  const unix = Number((body as { time_last_update_unix?: unknown } | null)?.time_last_update_unix);
+  return { rate, updatedAt: positive(unix) ? unix * 1000 : null };
 }
 
 async function fetchYahooTry(currency: string): Promise<number | null> {
@@ -167,9 +174,15 @@ export async function resolveTryRate(
   opts: SecondaryOpts & { now?: number; primary?: number | null } = {},
 ): Promise<FxDecision> {
   const ccy = currency.toUpperCase();
-  const primary = Object.prototype.hasOwnProperty.call(opts, 'primary')
-    ? (positive(opts.primary) ? opts.primary : null)
-    : await fetchOpenErTry(ccy);
+  let primaryUpdatedAt: number | null = null;
+  let primary: number | null;
+  if (Object.prototype.hasOwnProperty.call(opts, 'primary')) {
+    primary = positive(opts.primary) ? opts.primary : null;
+  } else {
+    const quote = await fetchOpenErTryQuote(ccy);
+    primary = quote?.rate ?? null;
+    primaryUpdatedAt = quote?.updatedAt ?? null;
+  }
   const secondary = await fetchSecondaryTry(ccy, { ...opts, primary });
   const ask = (confirm?: { rate: number; name: string } | null) => decideFxRate({
     pair: `${ccy}/TRY`,
@@ -178,6 +191,7 @@ export async function resolveTryRate(
     secondaryName: secondary?.name ?? null,
     recent,
     now: opts.now,
+    primaryUpdatedAt,
     confirm: confirm?.rate ?? null,
     confirmName: confirm?.name ?? null,
   });
