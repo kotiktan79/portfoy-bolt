@@ -38,7 +38,9 @@ describe('decideFxRate', () => {
     expect(d.stale).toBe(true);
     expect(d.action).toBe(action);
     expect(d.rate).toBe(rate);
-    if (action === 'primary') expect(d.log).toMatch(/son iyi kur/);
+    // 8 Ara 2026: son iyi 55.12 birincile (55.11) %0.02 yakın → bağımsız hakem değil, atlanır.
+    // Yahoo 55.31 yine reddedilir ama tik doğrulamasıyla (doğrulayan kaynak yok).
+    if (action === 'primary') expect(d.log).toMatch(/son iyi kur|tek tik/);
   });
 
   it('yedek %0.2 içindeyse birincil kalır', () => {
@@ -315,5 +317,62 @@ describe('resolveTryRate', () => {
     expect(d.rate).toBe(55.31);
     expect(d.secondaryName).toBe('frankfurter');
     expect(urls.some(u => u.includes('open.er-api.com'))).toBe(false);
+  });
+});
+
+describe('7 Aralık 2026: gün içi kur kapanışa geç yansıyordu', () => {
+  const CLOSE = Date.parse('2026-12-07T18:00:48Z');
+  // exchange_rates kayıtları: 6 Ara 18:00 → 55.172984, sonrası hep 55.173694 (open.er günlük kur)
+  const recent: FxSample[] = [
+    { rate: 55.172984, recordedAt: '2026-12-06T18:00:49Z' },
+    ...['2026-12-06T22:23:13Z', '2026-12-06T23:23:13Z', '2026-12-07T00:23:13Z', '2026-12-07T01:23:13Z',
+      '2026-12-07T02:43:20Z', '2026-12-07T03:36:27Z', '2026-12-07T04:36:39Z', '2026-12-07T05:40:14Z',
+      '2026-12-07T06:36:36Z', '2026-12-07T07:06:52Z', '2026-12-07T08:04:55Z', '2026-12-07T11:42:23Z']
+      .map(recordedAt => ({ rate: 55.173694, recordedAt })),
+  ];
+
+  it('Yahoo 55.49, ECB 55.4345 doğruluyor → gün içi kur kullanılır', () => {
+    const d = decideFxRate({
+      pair: 'EUR/TRY', primary: 55.173694, secondary: 55.4904, secondaryName: 'yahoo',
+      recent, now: CLOSE, confirm: 55.4345, confirmName: 'frankfurter',
+    });
+    expect(d.action).toBe('secondary');
+    expect(d.rate).toBe(55.4904);
+  });
+
+  it('Frankfurter/ECB 55.4345 yedekse → gün içi resmi kur kullanılır', () => {
+    const d = decideFxRate({
+      pair: 'EUR/TRY', primary: 55.173694, secondary: 55.4345, secondaryName: 'frankfurter',
+      recent, now: CLOSE,
+    });
+    expect(d.action).toBe('secondary');
+    expect(d.rate).toBe(55.4345);
+  });
+
+  it('Yahoo doğrulanamazsa eski koruma kalır: birincil', () => {
+    const d = decideFxRate({
+      pair: 'EUR/TRY', primary: 55.173694, secondary: 55.4904, secondaryName: 'yahoo',
+      recent, now: CLOSE,
+    });
+    expect(d.action).toBe('primary');
+    expect(d.needsConfirm).toBe(true);
+  });
+
+  it('open.er kendi yayın zamanı ≥6 saat eskiyse kayıt geçmişi kısa olsa da bayat', () => {
+    const d = decideFxRate({
+      pair: 'EUR/TRY', primary: 55.173694, secondary: 55.4345, secondaryName: 'frankfurter',
+      recent: [], now: CLOSE, primaryUpdatedAt: Date.parse('2026-12-07T00:02:31Z'),
+    });
+    expect(d.stale).toBe(true);
+    expect(d.rate).toBe(55.4345);
+  });
+
+  it('open.er yeni yayınlandıysa (<6 saat) ve geçmiş kısa ise bayat değil', () => {
+    const d = decideFxRate({
+      pair: 'EUR/TRY', primary: 55.459319, secondary: 55.42, secondaryName: 'frankfurter',
+      recent: [], now: Date.parse('2026-12-08T03:00:00Z'), primaryUpdatedAt: Date.parse('2026-12-08T00:02:31Z'),
+    });
+    expect(d.stale).toBe(false);
+    expect(d.rate).toBe(55.459319);
   });
 });

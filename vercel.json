@@ -39,6 +39,26 @@
     {
       "path": "/api/cron/monthly-report",
       "schedule": "0 7 1 * *"
+    },
+    {
+      "path": "/api/cron/fx-refresh",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/fx-refresh",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/fx-refresh",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/fx-refresh",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/fx-refresh",
+      "schedule": "0 17 * * *"
     }
   ]
 }
