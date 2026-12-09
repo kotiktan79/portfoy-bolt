@@ -4,8 +4,11 @@
 // price_history fiyatı ve o günün kuru). Pozisyon başına:
 //   €değişim = adet × (fiyat_şimdi × kur_şimdi / €_şimdi − kapanış × kur_kapanış / €_kapanış)
 // TL varlıkta EUR/TL hareketi de değişime dahildir (uygulama kuralı: kur kâra sayılır).
+// Emtia (gram altın) TL koteli olsa da kur bazı USD'dir: kur payı yalnız EUR/USD, net euro değişmez.
 // Nakit döviz/kasa (asset_type 'cash' / 'currency') listeye girmez. Kapanış fiyatı ya da canlı fiyatı olmayan
 // pozisyon 'veri yok' olarak işaretlenir; asla tahmini rakam üretilmez.
+
+import { fxBasisCurrency, splitPriceAndFx } from './fxBasis.js';
 
 export interface MoverHolding {
   symbol?: string; asset_type?: string | null; currency?: string | null;
@@ -19,8 +22,10 @@ export interface DailyMover {
   eurDelta: number | null;
   /** varlığın kendi para birimindeki fiyat değişimi % */
   pricePct: number | null;
-  /** €değişimin kur payı (fiyat sabitken kurun etkisi) */
+  /** €değişimin kur payı (fiyat sabitken kurun etkisi). Emtia için yalnız EUR/USD. */
   fxEUR: number | null;
+  /** false: satırda yalnız net euro. Kur ve fiyat yazılmaz (kur bazı kotasyondan farklı). */
+  showFxSplit?: boolean;
   valueEUR: number | null;
   reason?: 'kapanis-yok' | 'fiyat-yok' | 'kur-yok' | 'supheli';
 }
@@ -62,9 +67,18 @@ export function computeDailyMovers(inp: DailyMoversInput): DailyMover[] {
     if (!fNow || !fThen || !okEur) { out.push(none('kur-yok')); continue; }
     const pricePct = (cp / p0 - 1) * 100;
     if (Math.abs(pricePct) > MAX_DAILY_MOVE_PCT) { out.push(none('supheli')); continue; }
+    // Net euro, kotasyon kuruyla (değerleme değişmez). Kur payı, kur bazına göredir.
     const eurDelta = q * (cp * fNow / inp.eurNow - p0 * fThen / inp.eurClose);
-    const fxEUR = q * p0 * (fNow / inp.eurNow - fThen / inp.eurClose);
-    out.push({ symbol, assetType, eurDelta, pricePct, fxEUR, valueEUR });
+    const basis = fxBasisCurrency({ asset_type: assetType, currency: ccy });
+    // GBP yalnız o birim gerçekten lazımsa sorulur; yoksa fxNow 'GBP'yi bilinmeyen kur diye yazar.
+    const gbpNow = ccy === 'GBP' || basis === 'GBP' ? (inp.rateNow('GBP') || 0) : 0;
+    const gbpThen = ccy === 'GBP' || basis === 'GBP' ? (inp.rateClose('GBP') || 0) : 0;
+    const split = splitPriceAndFx({
+      quantity: q, priceNow: cp, pricePrev: p0, quote: ccy, basis,
+      now: { usd: inp.rateNow('USD') || 0, eur: inp.eurNow, gbp: gbpNow },
+      prev: { usd: inp.rateClose('USD') || 0, eur: inp.eurClose, gbp: gbpThen },
+    });
+    out.push({ symbol, assetType, eurDelta, pricePct, fxEUR: split.fxEUR, showFxSplit: !split.combined, valueEUR });
   }
   return out;
 }

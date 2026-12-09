@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { DailyNetChangeCard } from './DailyNetAndSchedule';
 import { dailyBreakdown } from '../lib/dailyBreakdown';
 import { salaryHoldings } from '../test/helpers/salaryFixture';
+import type { Holding } from '../lib/supabase';
 
 vi.mock('../services/eurPnlService', () => ({ getDailyBreakdownFlowEUR: vi.fn().mockResolvedValue(0) }));
 import { getDailyBreakdownFlowEUR } from '../services/eurPnlService';
@@ -64,6 +65,39 @@ describe('günlük net değişim kaynağı', () => {
     expect(getDailyBreakdownFlowEUR).toHaveBeenCalledWith(salaryHoldings, basis.snap.at);
     expect(screen.getByText('Nereden geldi? (canlı)')).toBeInTheDocument();
     expect(screen.getByText('−€372,87')).toBeInTheDocument();
+  });
+  it('altın satırı 8 Aralık kapanışında tek net euro gösterir', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-09T10:00:00Z'));
+    const e0 = 55.173694, e1 = 55.5068, u0 = 51.0047, u1 = 51.0411, p0 = 6152.1, p1 = 6185.62, q = 150;
+    const stamp = { created_at: '2026-01-01', updated_at: '2026-12-09' };
+    const holdings = [
+      { id: 'e', symbol: 'EURO', asset_type: 'currency', currency: 'TRY', quantity: 1, current_price: e1, purchase_price: e0, ...stamp },
+      { id: 'u', symbol: 'USD', asset_type: 'currency', currency: 'TRY', quantity: 1, current_price: u1, purchase_price: u0, ...stamp },
+      { id: 'a', symbol: 'ALTIN', asset_type: 'commodity', currency: 'TRY', quantity: q, current_price: p1, purchase_price: p0, ...stamp },
+    ] as Holding[];
+    const at = '2026-12-08T18:01:15Z';
+    const prevTRY = e0 + u0 + q * p0;
+    vi.mocked(loadDailyChangeBasis).mockResolvedValue({
+      report: null,
+      snap: { v: prevTRY, d: '2026-12-08', at, eurRate: e0 },
+      prevPrices: [
+        { holding_id: 'e', symbol: 'EURO', price: e0, recorded_at: at },
+        { holding_id: 'u', symbol: 'USD', price: u0, recorded_at: at },
+        { holding_id: 'a', symbol: 'ALTIN', price: p0, recorded_at: at },
+      ],
+    });
+    render(<DailyNetChangeCard holdings={holdings} />);
+    const gold = await screen.findByText('ALTIN');
+    const line = gold.parentElement?.textContent || '';
+    expect(line).toContain('−€10');
+    expect(line).not.toMatch(/€9[01]/);
+    const kur = screen.getByText('Kur etkisi (euro bazında)').parentElement?.textContent || '';
+    expect(kur).not.toMatch(/€100/);
+    const b = dailyBreakdown(holdings, { e: e0, u: u0, a: p0 }, prevTRY, e0)!;
+    expect(b.totalEUR).toBeCloseTo((e1 + u1 + q * p1) / e1 - prevTRY / e0, 6);
+    expect(b.rows.find(r => r.symbol === 'ALTIN')!.eur).toBeCloseTo(q * (p1 / e1 - p0 / e0), 4);
+    expect(Math.abs(b.fxEUR)).toBeLessThan(1);
   });
   it('piyasa ve para çıkışını iki başlıkta gösterir; toplam aynı kalır', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-05T10:00:00Z'));

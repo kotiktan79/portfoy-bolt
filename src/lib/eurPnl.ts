@@ -1,5 +1,6 @@
 import type { InflationDecisions } from './inflationDecision.js';
 import { computeDailyMovers, type DailyMover } from './dailyMovers.js';
+import { fxBasisCurrency, splitPriceAndFx } from './fxBasis.js';
 // EURO BAZLI KÂR — TEK CETVEL (2026-09-19, standart araştırması + kullanıcı kararı)
 //
 // Dayanak: GIPS 2020 (dönem kârı = servet farkı − dış akış; tek raporlama para birimi),
@@ -956,6 +957,13 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
     const isCash = (h: LiveHolding) => String(h.asset_type || '').toLowerCase() === 'currency';
     const parts: LiveGainPart[] = [];
     let cashCloseTRY = 0;
+    // Emtia (gram altın) TL kotelidir ama kur bazı USD'dir. Kapanış TL değeri battaniyeden çıkar,
+    // yerine yalnız EUR/USD payı konur. USD/TRY sabitse EUR/USD = EUR/TRY olduğundan eski rakamla aynıdır.
+    // gainEUR ve servet değişmez; otherEUR artığı da (pay + kur toplamı aynı net) değişmez.
+    let commodityCloseTRY = 0;
+    let commodityFxEUR = 0;
+    const nowRates = { usd: inp.usdNow, eur: inp.eurNow };
+    const prevRates = { usd: usdLast, eur: eurLast };
     for (const h of inp.holdings) {
       const sym = String(h.symbol || ''); if (!sym) continue;
       const p0 = inp.closePrices.get(sym);
@@ -965,14 +973,24 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
       const cash = isCash(h);
       const f = fxNow(h.currency); if (f === null) continue;         // kuru yok → V'ye de girmedi, kırılıma da girmez
       if (cash) cashCloseTRY += q * p0 * f;
-      const eurDelta = cash
+      const quote = String(h.currency || 'TRY').toUpperCase();
+      let eurDelta = cash
         ? q * f * (cp / inp.eurNow - p0 / eurLast)                   // nakit: euro karşılığının değişimi (kur dahil)
         : q * (cp - p0) * f / inp.eurNow;                            // diğer: fiyat farkı, bugünkü kurla
+      const basis = fxBasisCurrency(h);
+      if (!cash && inp.usdNow > 0 && usdLast > 0 && basis !== quote) {
+        const split = splitPriceAndFx({ quantity: q, priceNow: cp, pricePrev: p0, quote, basis, now: nowRates, prev: prevRates });
+        if (split.combined) {
+          eurDelta = split.priceEUR;
+          commodityCloseTRY += q * p0 * f;
+          commodityFxEUR += split.fxEUR;
+        }
+      }
       if (Math.abs(eurDelta) < 0.5) continue;      // gürültüyü gösterme (EURO nakdi tanım gereği burada elenir)
       parts.push({ symbol: sym, eurDelta, pricePct: (cp / p0 - 1) * 100 });
     }
     parts.sort((a, b) => Math.abs(b.eurDelta) - Math.abs(a.eurDelta));
-    const fxEUR = (last.totalValue - cashCloseTRY) * (1 / inp.eurNow - 1 / eurLast);
+    const fxEUR = (last.totalValue - cashCloseTRY - commodityCloseTRY) * (1 / inp.eurNow - 1 / eurLast) + commodityFxEUR;
     out.fxEUR = fxEUR;
     out.parts = parts;
     out.otherEUR = gainEUR - fxEUR - parts.reduce((t, p) => t + p.eurDelta, 0);

@@ -3,13 +3,24 @@
 // Şema değişikliği yok. Satırlar + kur etkisi + akış + fark = kart toplamı (birebir).
 import type { Holding } from './supabase';
 import { getFxRatesFromHoldings, fxToTRY, FxRates } from './fx';
+import { fxBasisCurrency, splitPriceAndFx } from './fxBasis';
 import { isClosedHolding } from './openPosition';
 import type { EurModel, LiveGainInput } from './eurPnl';
 
-export interface BreakdownRow { id: string; symbol: string; eur: number; noPrev?: boolean }
+export interface BreakdownRow {
+  id: string;
+  symbol: string;
+  /** Ekrandaki tutar. Emtia satırında net euro (kur + fiyat). Diğerlerinde fiyat payı. */
+  eur: number;
+  noPrev?: boolean;
+  /** Kur bazı kotasyondan farklı: satır tek net tutardır, fxEUR toplamına tekrar girmez. */
+  net?: boolean;
+  priceEUR?: number;
+  fxPartEUR?: number;
+}
 export interface DailyBreakdown {
-  rows: BreakdownRow[];   // fiyat etkisi, |€| büyükten küçüğe
-  fxEUR: number;          // euro/dolar cinsi varlıkların kur etkisi (TL bazında)
+  rows: BreakdownRow[];   // |€| büyükten küçüğe. Emtia satırı net; diğerleri fiyat payı.
+  fxEUR: number;          // kur bazı kotasyonuyla aynı olan varlıkların kur etkisi
   flowEUR: number;        // yeni alım / kasadan aktarım; kâr değil
   gapEUR: number;         // fark (kayıt/fiyat zamanı): kapanış fiyatlarıyla kurulan toplam − snapshot
   totalEUR: number;       // = Σrows + fxEUR + flowEUR + gapEUR = şimdi − kapanış
@@ -35,10 +46,19 @@ export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, n
     const raw = Number(prevPrices[String(h.id)]);
     const noPrev = !(raw > 0);
     const pP = noPrev ? pN : raw;
-    nowTRY += fxToTRY(q * pN, h.currency, now);
-    prevSumTRY += fxToTRY(q * pP, h.currency, prev);
-    fxTRY += fxToTRY(q * pP, h.currency, now) / now.eur - fxToTRY(q * pP, h.currency, prev) / prev.eur;
-    rows.push({ id: String(h.id), symbol: h.symbol, eur: fxToTRY(q * (pN - pP), h.currency, now) / now.eur, ...(noPrev ? { noPrev } : {}) });
+    const quote = String(h.currency || 'TRY').toUpperCase();
+    nowTRY += fxToTRY(q * pN, quote, now);
+    prevSumTRY += fxToTRY(q * pP, quote, prev);
+    // Değer (nowTRY / prevSumTRY / totalEUR) kotasyonla kalır. Ayrım kur bazına göredir.
+    const split = splitPriceAndFx({ quantity: q, priceNow: pN, pricePrev: pP, quote, basis: fxBasisCurrency(h), now, prev });
+    if (!split.combined) fxTRY += split.fxEUR;
+    rows.push({
+      id: String(h.id), symbol: h.symbol,
+      eur: split.combined ? split.netEUR : split.priceEUR,
+      priceEUR: split.priceEUR, fxPartEUR: split.fxEUR,
+      ...(split.combined ? { net: true } : {}),
+      ...(noPrev ? { noPrev } : {}),
+    });
   }
   rows.sort((a, b) => Math.abs(b.eur) - Math.abs(a.eur));
   return { rows, fxEUR: fxTRY, flowEUR, gapEUR: (prevSumTRY - snapshotTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - snapshotTRY / prev.eur };
