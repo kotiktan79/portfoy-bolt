@@ -61,6 +61,20 @@ describe('dailyMovers — bugün en çok yükselen/düşen, euro', () => {
     expect(s.noData.map(m => m.symbol)).toEqual(['H']);
   });
 
+  it('gram altın kur payı yalnız EUR/USD; net euro TL kotasyonuyla kalır ve satırda ayrılmaz', () => {
+    const q = 150, e0 = 55.173694, e1 = 55.5068, u0 = 51.0047, u1 = 51.0411, p0 = 6152.1, p1 = 6185.62;
+    const [m] = computeDailyMovers({
+      holdings: [{ symbol: 'ALTIN', asset_type: 'commodity', currency: 'TRY', quantity: q, current_price: p1 }],
+      closePrices: new Map([['ALTIN', p0]]),
+      rateNow: rates({ USD: u1, EUR: e1 }), rateClose: rates({ USD: u0, EUR: e0 }), eurNow: e1, eurClose: e0,
+    });
+    expect(m.eurDelta).toBeCloseTo(q * (p1 / e1 - p0 / e0), 6);
+    expect(m.fxEUR).toBeCloseTo(q * (p0 / u0) * (u1 / e1 - u0 / e0), 6);
+    expect(m.fxEUR).not.toBeCloseTo(q * p0 * (1 / e1 - 1 / e0), 0);
+    expect(m.showFxSplit).toBe(false);
+    expect(m.eurDelta! - m.fxEUR!).toBeCloseTo(q * (p1 / u1 - p0 / u0) * (u1 / e1), 4);
+  });
+
   it('portföy payı tabanı yoksa null', () => {
     expect(shareOfPortfolioPct(150, 150_000)).toBeCloseTo(0.1, 9);
     expect(shareOfPortfolioPct(150, 0)).toBeNull();

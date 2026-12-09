@@ -27,10 +27,12 @@ function Row({ m, base }: { m: DailyMover; base: number | null | undefined }) {
     <li className="flex items-baseline justify-between gap-2 py-1.5" data-testid="mover-row">
       <div className="min-w-0">
         <span className="font-semibold text-gray-900 dark:text-white">{m.symbol}</span>
-        <span className="ml-2 text-sm text-slate-500 dark:text-gray-400">
-          fiyat {pct(m.pricePct ?? 0)}
-          {m.fxEUR !== null && Math.abs(m.fxEUR) >= 1 && <> · kur payı {eur(m.fxEUR)}</>}
-        </span>
+        {m.showFxSplit !== false && (
+          <span className="ml-2 text-sm text-slate-500 dark:text-gray-400">
+            fiyat {pct(m.pricePct ?? 0)}
+            {m.fxEUR !== null && Math.abs(m.fxEUR) >= 1 && <> · kur payı {eur(m.fxEUR)}</>}
+          </span>
+        )}
       </div>
       <div className="shrink-0 text-right">
         <span className={`font-bold tabular-nums ${up ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-400'}`}>{eur(d)}</span>

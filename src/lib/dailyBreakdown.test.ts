@@ -17,11 +17,18 @@ describe('dailyBreakdown', () => {
     const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR;
     expect(sum).toBeCloseTo(b.totalEUR, 8);
     expect(b.gapEUR).toBeCloseTo(0, 8);
-    expect(b.rows[0].symbol).toBe('ALTIN');             // 10×60 TL = en büyük
-    expect(b.rows.find(r => r.symbol === 'ALTIN')!.eur).toBeCloseTo(600 / 56.4, 6);
+    const gold = b.rows.find(r => r.symbol === 'ALTIN')!;
+    // Gram altın tek net euro. TL fiyat payı (600/56.4) ve EUR/TRY kuru ayrı satırda değil.
+    expect(gold.net).toBe(true);
+    expect(gold.eur).toBeCloseTo(10 * (6600 / 56.4 - 6540 / 56.2), 6);
+    expect(gold.fxPartEUR).toBeCloseTo(10 * (6540 / 50) * (50.1 / 56.4 - 50 / 56.2), 6);
+    expect(gold.priceEUR! + gold.fxPartEUR!).toBeCloseTo(gold.eur, 8);
     expect(b.rows.find(r => r.symbol === 'VWCE')!.eur).toBeCloseTo(10, 6); // 10×1 €
+    expect(b.rows.find(r => r.symbol === 'JNJ')!.eur).toBeCloseTo(2 * (275 - 274) * 50.1 / 56.4, 6);
     expect(b.rows.find(r => r.symbol === 'XEON')).toMatchObject({ eur: 0, noPrev: true });
-    expect(b.fxEUR).toBeCloseTo((prevTRY + 10 * 169 * 0.2 + 150 * 0.2 + 2 * 274 * 0.1) / 56.4 - prevTRY / 56.2, 6);
+    const tryFxAll = (prevTRY + 10 * 169 * 0.2 + 150 * 0.2 + 2 * 274 * 0.1) / 56.4 - prevTRY / 56.2;
+    const goldTryFx = 10 * 6540 * (1 / 56.4 - 1 / 56.2);
+    expect(b.fxEUR).toBeCloseTo(tryFxAll - goldTryFx, 6); // altının kuru satırın içinde, kur satırında değil
   });
   it('snapshot farklıysa fark satırı görünür', () => {
     const b = dailyBreakdown(hs, prev, prevTRY - 564)!;
@@ -50,6 +57,41 @@ describe('dailyBreakdown', () => {
     // Satış realize'ı ve kasaya ödenen kupon da liveEurGain ile aynı işaretle düşülür.
     const adjusted = { ...inp, realizedTodayTRY: 100, payoutTodayTRY: 50 };
     expect(breakdownFlowEUR(model, adjusted)).toBeCloseTo(1000 - 150 / eurNow, 8);
+  });
+  it('8 Aralık 2026 kapanışları: altın tek net euro, kur payı yalnız EUR/USD, toplam eski değerlemeyle aynı', () => {
+    const q = 150;
+    const e0 = 55.173694, e1 = 55.5068, u0 = 51.0047, u1 = 51.0411, p0 = 6152.1, p1 = 6185.62;
+    const holdings = [
+      H('e', 'EURO', 'TRY', 'currency', 1, e1),
+      H('u', 'USD', 'TRY', 'currency', 1, u1),
+      H('a', 'ALTIN', 'TRY', 'commodity', q, p1),
+      H('t', 'TUPRS', 'TRY', 'stock', 10, 200),
+    ];
+    const prevPrices = { e: e0, u: u0, a: p0, t: 200 };
+    const prevTRY = e0 + u0 + q * p0 + 10 * 200;
+    const b = dailyBreakdown(holdings, prevPrices, prevTRY, e0)!;
+    const nowTRY = e1 + u1 + q * p1 + 10 * 200;
+    expect(b.totalEUR).toBeCloseTo(nowTRY / e1 - prevTRY / e0, 6);
+    const gold = b.rows.find(r => r.symbol === 'ALTIN')!;
+    const net = q * (p1 / e1 - p0 / e0);
+    const fxUsd = q * (p0 / u0) * (u1 / e1 - u0 / e0);
+    const fxTry = q * p0 * (1 / e1 - 1 / e0);
+    expect(gold.net).toBe(true);
+    expect(gold.eur).toBeCloseTo(net, 4);
+    expect(gold.fxPartEUR).toBeCloseTo(fxUsd, 4);
+    expect(gold.priceEUR).toBeCloseTo(net - fxUsd, 4);
+    expect(Math.abs(fxUsd - fxTry)).toBeGreaterThan(10); // TL bazıyla şişen kur payı değil
+    const tuprs = b.rows.find(r => r.symbol === 'TUPRS')!;
+    expect(tuprs.net).toBeUndefined();
+    expect(tuprs.eur).toBeCloseTo(0, 6); // fiyat sabit; kur payı kur satırında
+    expect(tuprs.fxPartEUR).toBeCloseTo(10 * 200 * (1 / e1 - 1 / e0), 6);
+    // Kur satırı: EURO nakitinin kur payı + USD nakdin EUR/TRY payı + TL hissenin EUR/TRY payı. Altın yok.
+    const fxWithoutGold = (e0 / e1 - 1) + u0 * (1 / e1 - 1 / e0) + tuprs.fxPartEUR!;
+    expect(b.fxEUR).toBeCloseTo(fxWithoutGold, 4);
+    expect(Math.abs((fxWithoutGold + fxTry) - b.fxEUR)).toBeGreaterThan(10);
+    const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR;
+    expect(sum).toBeCloseTo(b.totalEUR, 6);
+    expect(b.gapEUR).toBeCloseTo(0, 6);
   });
   it('kur/snapshot yoksa null', () => { expect(dailyBreakdown(hs, prev, 0)).toBeNull(); });
   it('ilk 5 + diğerleri', () => {

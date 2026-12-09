@@ -667,6 +667,38 @@ describe('liveEurGain — kırılım (fiyat payı + kur payı + kalan)', () => {
     expect(toplam).toBeCloseTo(g.gainEUR, 6);                           // KIRILIM = TOPLAM
   });
 
+  it('ALTIN kur payı yalnız EUR/USD; TL hisse EUR/TRY kalır; gainEUR değişmez', () => {
+    const e0 = 55.173694, e1 = 55.5068, u0 = 51.0047, u1 = 51.0411;
+    const p0 = 6152.1, p1 = 6185.62, q = 150, stock = 1000;
+    const closeTRY = q * p0 + stock;
+    const holdings = [
+      { symbol: 'ALTIN', asset_type: 'commodity', currency: 'TRY', quantity: q, current_price: p1, purchase_price: p0 },
+      { symbol: 'TUPRS', asset_type: 'stock', currency: 'TRY', quantity: 1, current_price: stock, purchase_price: stock },
+    ];
+    const m: any = {
+      daily: [{ date: '2026-12-07', wealthEUR: closeTRY / e0, gainEUR: 0, totalValueTRY: closeTRY, eurRate: e0, usdRate: u0 }],
+      months: [], health: { ok: true },
+      lastSnapshot: { date: '2026-12-07', totalValue: closeTRY, totalInvestment: closeTRY },
+      foreignCostsAtLast: [],
+    };
+    const g = liveEurGain(m, { holdings, usdNow: u1, eurNow: e1, closePrices: new Map([['ALTIN', p0], ['TUPRS', stock]]) })!;
+    const fxUsd = q * (p0 / u0) * (u1 / e1 - u0 / e0);
+    const fxTry = q * p0 * (1 / e1 - 1 / e0);
+    const priceUsd = q * (p1 / u1 - p0 / u0) * (u1 / e1);
+    expect(g.parts!.find(p => p.symbol === 'ALTIN')!.eurDelta).toBeCloseTo(priceUsd, 4);
+    expect(g.fxEUR).toBeCloseTo(stock * (1 / e1 - 1 / e0) + fxUsd, 4);
+    expect(g.fxEUR).not.toBeCloseTo(closeTRY * (1 / e1 - 1 / e0), 0);
+    expect(Math.abs(fxUsd - fxTry)).toBeGreaterThan(10);
+    const toplam = g.fxEUR! + g.parts!.reduce((t, p) => t + p.eurDelta, 0) + g.otherEUR!;
+    expect(toplam).toBeCloseTo(g.gainEUR, 4);
+    expect(g.gainEUR).toBeCloseTo((q * p1 + stock) / e1 - closeTRY / e0, 4);
+    expect(g.wealthEUR).toBeCloseTo((q * p1 + stock) / e1, 4);
+    const mover = g.movers!.find(x => x.symbol === 'ALTIN')!;
+    expect(mover.showFxSplit).toBe(false);
+    expect(mover.eurDelta).toBeCloseTo(q * (p1 / e1 - p0 / e0), 4);
+    expect(mover.fxEUR).toBeCloseTo(fxUsd, 4);
+  });
+
   it('NAKİT DÖVİZ: EURO nakdi kırılımda görünmez (katkısı tanım gereği 0), USD nakdi parite kârını verir', () => {
     // Kapanış: EURO 1.000 € (kur 50 → 50.000 TL) + USD 1.000 $ (kur 40 → 40.000 TL) = 90.000 TL
     // Şimdi: EUR/TRY 50 → 49 (TL güçlendi), USD/TRY 40 → 40 (dolar TL'ye göre sabit → euroya karşı ZAYIF)

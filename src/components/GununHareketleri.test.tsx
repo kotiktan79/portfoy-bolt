@@ -29,6 +29,19 @@ describe('Bugün en çok yükselen / düşen paneli', () => {
     expect(card.textContent).not.toMatch(/₺|TL/);
   });
 
+  it('altın satırında kur ve fiyat yazılmaz, yalnız net euro görünür', () => {
+    render(<GununHareketleri baseWealthEUR={150_000} live={live([
+      { symbol: 'ALTIN', assetType: 'commodity', eurDelta: -9.79, pricePct: 0.55, fxEUR: -88.51, valueEUR: 16716, showFxSplit: false },
+      mv('TUPRS', -20, 0.4, -25),
+    ], -30)} />);
+    const rows = screen.getAllByTestId('mover-row').map(r => r.textContent || '');
+    const gold = rows.find(t => t.startsWith('ALTIN'))!;
+    expect(gold).toContain('−€9,79');
+    expect(gold).not.toContain('kur payı');
+    expect(gold).not.toContain('fiyat');
+    expect(rows.find(t => t.startsWith('TUPRS'))).toContain('kur payı −€25');
+  });
+
   it('kapanış fiyatı yoksa "veri yok", rakam basmaz', () => {
     render(<GununHareketleri live={live(undefined, 0)} />);
     expect(screen.getByText('Veri yok: dünkü kapanış fiyatları bulunamadı.')).toBeInTheDocument();
