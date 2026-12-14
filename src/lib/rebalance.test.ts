@@ -3,18 +3,18 @@ import { planRebalance } from './rebalance';
 import { TARGET_ALLOCATION, allocationClassOf, effectiveAssetType, TARGET_PCT } from '../config/portfolioPolicy';
 
 const atTarget = {
-  stock: 62, safe: 14, commodity: 10, crypto: 5, fund: 4, currency: 5,
+  stock: 66, safe: 14, commodity: 10, crypto: 5, fund: 0, currency: 5,
 };
 
 describe('hedef bantlar', () => {
-  it('62/14/10/5/4/5 eder ve 100\'e tamamlanır', () => {
+  it('66/14/10/5/0/5 eder ve 100\'e tamamlanır', () => {
     const sum = Object.values(TARGET_PCT).reduce((s, n) => s + n, 0);
     expect(sum).toBe(100);
-    expect(TARGET_ALLOCATION.stock).toEqual({ min: 57, max: 67, target: 62 });
+    expect(TARGET_ALLOCATION.stock).toEqual({ min: 61, max: 71, target: 66 });
     expect(TARGET_ALLOCATION.safe).toEqual({ min: 9, max: 19, target: 14 });
     expect(TARGET_ALLOCATION.commodity).toEqual({ min: 5, max: 15, target: 10 });
     expect(TARGET_ALLOCATION.crypto).toEqual({ min: 2, max: 8, target: 5 });
-    expect(TARGET_ALLOCATION.fund).toEqual({ min: 2, max: 6, target: 4 });
+    expect(TARGET_ALLOCATION.fund).toEqual({ min: 0, max: 0, target: 0 });
     expect(TARGET_ALLOCATION.currency).toEqual({ min: 2, max: 8, target: 5 });
   });
 
@@ -45,23 +45,24 @@ describe('planRebalance', () => {
   });
 
   it('bant dışı ama ±10\'un içinde: maaş ve yeni para, somut satış yok', () => {
-    // hisse 70 (bant 67, sapma +8), nakit 0 → hisse fazla, nakit geride
+    // hisse 75 (bant 71, sapma +9), nakit 0 → hisse fazla, nakit geride. Fon 0, alım yok.
     const total = 100;
     const { actions } = planRebalance({
-      valuesEUR: { stock: 70, safe: 14, commodity: 10, crypto: 5, fund: 1, currency: 0 },
+      valuesEUR: { stock: 75, safe: 14, commodity: 6, crypto: 5, fund: 0, currency: 0 },
       asOf: new Date('2026-06-01T12:00:00Z'),
     });
     void total;
     expect(actions.find(a => a.kind === 'salary')!.title).toMatch(/hisse kârından/);
     expect(actions.find(a => a.kind === 'direct')).toBeDefined();
     expect(actions.filter(a => a.kind === 'trade')).toHaveLength(0);
+    expect(actions.some(a => a.id === 'buy-fund' || /fon/i.test(a.title))).toBe(false);
     const salary = actions.findIndex(a => a.kind === 'salary');
     const direct = actions.findIndex(a => a.kind === 'direct');
     expect(salary).toBeLessThan(direct);
   });
 
   it('±10 puanı geçince somut tutar önerir; altın için satış yazmaz', () => {
-    // 1000 € portföy: altın 250 = %25 (sapma +15), hisse 470 = %47 (sapma −15)
+    // 1000 € portföy: altın 250 = %25 (sapma +15), hisse 470 = %47 (hedef %66, sapma −19)
     const { actions } = planRebalance({
       valuesEUR: { stock: 470, safe: 140, commodity: 250, crypto: 50, fund: 40, currency: 50 },
       xeonEUR: 80,
@@ -78,19 +79,19 @@ describe('planRebalance', () => {
 
     const buyStock = actions.find(a => a.id === 'buy-stock')!;
     expect(buyStock.kind).toBe('trade');
-    expect(buyStock.amountEUR).toBeCloseTo(620 - 470, 5);   // hedef %62
-    // hisse %47 < %57 → XEON aktarımı alt banda (570) kadar, XEON bakiyesiyle sınırlı
+    expect(buyStock.amountEUR).toBeCloseTo(660 - 470, 5);   // hedef %66
+    // hisse %47 < %61 → XEON aktarımı alt banda (610) kadar, XEON bakiyesiyle sınırlı
     const xfer = actions.find(a => a.kind === 'transfer')!;
     expect(xfer.amountEUR).toBeCloseTo(80, 5);
     expect(xfer.title).toMatch(/XEON/);
   });
 
-  it('hisse %57 altındayken XEON aktarımı, XEON yoksa tutar 0 ve satır yok', () => {
+  it('hisse %61 altındayken XEON aktarımı, XEON yoksa tutar 0 ve satır yok', () => {
     const withXeon = planRebalance({
       valuesEUR: { stock: 50, safe: 20, commodity: 10, crypto: 5, fund: 5, currency: 10 },
       xeonEUR: 6,
     });
-    // alt bant %57 × 100 = 57, hisse 50, ihtiyaç 7 ama XEON 6
+    // alt bant %61 × 100 = 61, hisse 50, ihtiyaç 11 ama XEON 6
     expect(withXeon.actions.find(a => a.kind === 'transfer')!.amountEUR).toBeCloseTo(6, 5);
 
     const noXeon = planRebalance({
@@ -98,6 +99,27 @@ describe('planRebalance', () => {
       xeonEUR: 0,
     });
     expect(noXeon.actions.find(a => a.kind === 'transfer')).toBeUndefined();
+  });
+
+  it('fon hedefi 0 ve elde yoksa satır yok; elde varsa satır durur, alım yok', () => {
+    const onTarget = planRebalance({ valuesEUR: atTarget });
+    expect(onTarget.rows.find(r => r.key === 'fund')).toBeUndefined();
+    expect(onTarget.rows.reduce((s, r) => s + r.currentPct, 0)).toBeCloseTo(100, 5);
+    expect(onTarget.actions.some(a => a.id === 'buy-fund' || /fon/i.test(a.title))).toBe(false);
+
+    const skewed = planRebalance({
+      valuesEUR: { stock: 20, safe: 14, commodity: 10, crypto: 5, fund: 0, currency: 51 },
+    });
+    expect(skewed.rows.find(r => r.key === 'fund')).toBeUndefined();
+    expect(skewed.actions.some(a => a.id === 'buy-fund' || (a.kind === 'direct' && /fon/i.test(a.title)) || (a.kind === 'trade' && /^Fon al/.test(a.title)))).toBe(false);
+    expect(skewed.rows.every(r => Number.isFinite(r.currentPct) && Number.isFinite(r.drift))).toBe(true);
+
+    const held = planRebalance({
+      valuesEUR: { stock: 60, safe: 14, commodity: 10, crypto: 5, fund: 6, currency: 5 },
+    });
+    const fund = held.rows.find(r => r.key === 'fund')!;
+    expect(fund.valueEUR).toBe(6);
+    expect(fund.targetPct).toBe(0);
   });
 
   it('kasa bakiyesi hesaba girmez', () => {

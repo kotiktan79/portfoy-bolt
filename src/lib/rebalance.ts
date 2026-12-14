@@ -2,7 +2,7 @@
 // Bantlar portfolioPolicy.TARGET_ALLOCATION. Saf fonksiyon; ekran ve test aynı sonucu alır.
 
 import {
-  TARGET_ALLOCATION, CLASS_LABELS, PHYSICAL_FIXED_TYPES, STOCK_MIX_HINT,
+  TARGET_ALLOCATION, CLASS_LABELS, PHYSICAL_FIXED_TYPES, STOCK_MIX_HINT, allocationClassVisible,
   type AllocationClass,
 } from '../config/portfolioPolicy';
 
@@ -99,7 +99,7 @@ export function planRebalance(opts: {
     }
 
     const laggard = rows
-      .filter(r => r.drift < -0.05)
+      .filter(r => r.targetPct > 0 && r.drift < -0.05)
       .sort((a, b) => a.drift - b.drift)[0];
     if (laggard) {
       const gap = Math.max(0, (laggard.targetPct / 100) * total - laggard.valueEUR);
@@ -152,7 +152,8 @@ export function planRebalance(opts: {
             amountEUR: excess,
           });
         }
-      } else if (r.drift < -TRADE_DRIFT_POINTS) {
+      } else if (r.targetPct > 0 && r.drift < -TRADE_DRIFT_POINTS) {
+        // Hedef 0 (fon) asla alım adayı değildir: pay negatif olamaz, sapma alım eşiğine inmez.
         const short = Math.max(0, (r.targetPct / 100) * total - r.valueEUR);
         actions.push({
           id: `buy-${r.key}`,
@@ -167,5 +168,7 @@ export function planRebalance(opts: {
   }
 
   actions.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'tr'));
-  return { rows, actions, annual, totalEUR: total };
+  // Hedef 0 ve değer 0 (fon, elde yok) ekran satırı değildir. Değer > 0 ise satır kalır.
+  const visible = rows.filter(r => allocationClassVisible(r.targetPct, r.valueEUR));
+  return { rows: visible, actions, annual, totalEUR: total };
 }

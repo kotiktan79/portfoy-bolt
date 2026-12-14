@@ -79,8 +79,11 @@ describe.skipIf(!exportRaw)('ihracat ile sekme mutabakatı', () => {
       expect(d!.currentPct).toBeCloseTo(row.currentPct, 1);
       expect(d!.targetPct).toBe(row.targetPct);
     }
-    const targets = [62, 14, 10, 5, 4, 5];
-    expect(snap.rows.map(r => r.targetPct).sort((a, b) => b - a)).toEqual(targets.sort((a, b) => b - a));
+    const fund = snap.rows.find(r => r.key === 'fund');
+    const rest = snap.rows.filter(r => r.key !== 'fund').map(r => r.targetPct).sort((a, b) => b - a);
+    expect(rest).toEqual([66, 14, 10, 5, 5]);
+    if (fund) expect(fund.valueEUR).toBeGreaterThan(0);
+    else expect(fund).toBeUndefined();
   });
 
   it('euro cetveli kendi günlük toplamıyla ve özetle uyumludur', () => {

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { X, Target, TrendingUp, TrendingDown, BarChart3, AlertTriangle, Shield } from 'lucide-react';
 import { AssetAllocation, getDefaultTargetAllocations } from '../services/analyticsService';
 import { formatCurrency, formatPercentage } from '../services/priceService';
-import { CLASS_LABELS, type AllocationClass } from '../config/portfolioPolicy';
+import { CLASS_LABELS, allocationClassVisible, type AllocationClass } from '../config/portfolioPolicy';
 import { TRADE_DRIFT_POINTS } from '../lib/rebalance';
 
 interface RebalanceModalProps {
@@ -153,7 +153,7 @@ export function RebalanceModal({ allocations, onClose, onUpdateTargets }: Rebala
           </div>
 
           <p className="text-sm text-gray-600">
-            Hedef kilitli: hisse 62, güvenli taraf 14, altın 10, kripto 5, fon 4, nakit 5. Kasa bu hesaba girmez. Fiziki altın satılmaz; fazla ise yeni alım yok.
+            Hedef kilitli: hisse 66, güvenli taraf 14, altın 10, kripto 5, nakit 5. Kasa bu hesaba girmez. Fiziki altın satılmaz; fazla ise yeni alım yok.
           </p>
 
           <div>
@@ -192,7 +192,7 @@ export function RebalanceModal({ allocations, onClose, onUpdateTargets }: Rebala
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-              {Object.keys(targets).map((type) => (
+              {Object.keys(targets).filter((type) => allocationClassVisible(targets[type] || 0, assetTypeGroups[type]?.currentValue ?? 0)).map((type) => (
                 <div key={type} className="space-y-2">
                   <label className="block text-sm font-medium text-gray-700">
                     {getAssetTypeLabel(type)}
@@ -213,9 +213,9 @@ export function RebalanceModal({ allocations, onClose, onUpdateTargets }: Rebala
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold text-gray-900">Sınıf analizi</h3>
-            {rebalanceAnalysis.actions.map((action) => {
+            {rebalanceAnalysis.actions.filter((action) => allocationClassVisible(action.targetPct, action.currentValue)).map((action) => {
               const physical = action.type === 'commodity' && action.difference < 0;
-              const shouldBuy = action.difference > 0;
+              const shouldBuy = action.difference > 0 && action.targetPct > 0;
               const isBalanced = !action.needsAction;
 
               return (

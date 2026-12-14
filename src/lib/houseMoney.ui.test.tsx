@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup } from '@testing-library/react';
 
 class ResizeObserverStub {
   observe() {}
@@ -8,8 +9,12 @@ class ResizeObserverStub {
 globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
 import { render, screen } from '@testing-library/react';
 import { AssetAllocationPage } from '../components/AssetAllocationPage';
+import { RebalanceModal } from '../components/RebalanceModal';
 import { RebalancePlan } from '../components/RebalancePlan';
+import { analyzeXRay } from '../services/xrayService';
 import type { Holding } from './supabase';
+
+afterEach(cleanup);
 
 function H(o: Partial<Holding> & { symbol: string; asset_type: Holding['asset_type'] }): Holding {
   return {
@@ -41,6 +46,8 @@ describe('Ev Parası ekranda ayrı durur', () => {
     expect(screen.queryByText('≈ €32.470')).not.toBeInTheDocument();
     expect(screen.getAllByText('₺9.050').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Fon').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Hisse 66 · güvenli taraf 14 · altın 10 · kripto 5 · nakit 5/)).toBeInTheDocument();
+    expect(screen.queryByText(/fon 0/)).not.toBeInTheDocument();
     expect(screen.queryByText('GPY1PPF')).not.toBeInTheDocument();
   });
 
@@ -62,5 +69,43 @@ describe('Ev Parası ekranda ayrı durur', () => {
     render(<RebalancePlan holdings={holdings} totalCashValue={0} />);
     expect(screen.getByText(/kasa ve Ev Parası hariç/)).toBeInTheDocument();
     expect(screen.getByText(/Ev Parası €203 ayrıdır/)).toBeInTheDocument();
+    expect(screen.getAllByText('Fon').length).toBeGreaterThan(0);
+  });
+
+  it('elde fon yoksa dağılım, dengeleme, modal ve x-ray Fon satırı göstermez', () => {
+    const noFund = holdings.filter(h => h.symbol !== 'GPA');
+    const page = render(<AssetAllocationPage holdings={noFund} onBack={() => {}} />);
+    expect(screen.queryByText('Fon')).not.toBeInTheDocument();
+    page.unmount();
+
+    const plan = render(<RebalancePlan holdings={noFund} totalCashValue={0} />);
+    expect(screen.queryByText('Fon')).not.toBeInTheDocument();
+    plan.unmount();
+
+    const empty = render(
+      <RebalanceModal
+        allocations={[{ symbol: 'EURO', asset_type: 'currency', value: 50, percentage: 100, target_percentage: 5, rebalance_amount: 0 }]}
+        onClose={() => {}}
+        onUpdateTargets={() => {}}
+      />,
+    );
+    expect(screen.queryByText('Fon')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Nakit').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/fon 0/)).not.toBeInTheDocument();
+    empty.unmount();
+
+    render(
+      <RebalanceModal
+        allocations={[{ symbol: 'GPA', asset_type: 'fund', value: 90, percentage: 100, target_percentage: 0, rebalance_amount: -90 }]}
+        onClose={() => {}}
+        onUpdateTargets={() => {}}
+      />,
+    );
+    expect(screen.getAllByText('Fon').length).toBeGreaterThan(0);
+
+    const xray = analyzeXRay(noFund);
+    expect(xray.allocationDrift.find(d => d.asset_type === 'fund')).toBeUndefined();
+    const held = analyzeXRay(holdings);
+    expect(held.allocationDrift.find(d => d.asset_type === 'fund')!.value).toBeGreaterThan(0);
   });
 });
