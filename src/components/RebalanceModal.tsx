@@ -153,7 +153,7 @@ export function RebalanceModal({ allocations, onClose, onUpdateTargets }: Rebala
           </div>
 
           <p className="text-sm text-gray-600">
-            Hedef kilitli: hisse 62, güvenli taraf 14, altın 10, kripto 5, fon 4, nakit 5. Kasa bu hesaba girmez. Fiziki altın satılmaz; fazla ise yeni alım yok.
+            Hedef kilitli: hisse 66, güvenli taraf 14, altın 10, kripto 5, fon 0, nakit 5. Fonun bandı yok; %0 sapma değildir, fon alınmaz. Kasa bu hesaba girmez. Fiziki altın satılmaz; fazla ise yeni alım yok.
           </p>
 
           <div>
@@ -215,7 +215,7 @@ export function RebalanceModal({ allocations, onClose, onUpdateTargets }: Rebala
             <h3 className="text-lg font-semibold text-gray-900">Sınıf analizi</h3>
             {rebalanceAnalysis.actions.map((action) => {
               const physical = action.type === 'commodity' && action.difference < 0;
-              const shouldBuy = action.difference > 0;
+              const shouldBuy = action.difference > 0 && action.targetPct > 0;
               const isBalanced = !action.needsAction;
 
               return (

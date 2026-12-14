@@ -145,7 +145,7 @@ describe('Ev Parası allocation dışıdır', () => {
     expect(snap.rows.find(r => r.key === 'stock')!.valueEUR).toBeCloseTo(1000, 4);
     expect(snap.rows.find(r => r.key === 'currency')!.valueEUR).toBeCloseTo(1, 4);
 
-    const reb = calculateRebalance(holdings, { stock: 62, fund: 4 });
+    const reb = calculateRebalance(holdings, { stock: 66, fund: 0 });
     expect(reb.map(r => r.symbol)).not.toContain('GPY1PPF');
     expect(reb.map(r => r.symbol)).not.toContain('Ev Parası');
     expect(reb.map(r => r.symbol)).toContain('GPA');

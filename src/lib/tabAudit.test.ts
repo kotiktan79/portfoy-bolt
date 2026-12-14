@@ -79,7 +79,7 @@ describe.skipIf(!exportRaw)('ihracat ile sekme mutabakatı', () => {
       expect(d!.currentPct).toBeCloseTo(row.currentPct, 1);
       expect(d!.targetPct).toBe(row.targetPct);
     }
-    const targets = [62, 14, 10, 5, 4, 5];
+    const targets = [66, 14, 10, 5, 0, 5];
     expect(snap.rows.map(r => r.targetPct).sort((a, b) => b - a)).toEqual(targets.sort((a, b) => b - a));
   });
 

@@ -155,7 +155,10 @@ export async function buildAiContext(supabase: SupabaseClient, todayStr: string,
   }
   if (!buyRes.error && (buyRes.count ?? 0) === 0) anomalies.push(`Son ${NO_BUY_DAYS} günde kayıtlı ALIM yok — haftalık €1.000 VWCE planı için alım girilmemiş olabilir.`);
 
-  const alloc = (Object.keys(TARGET_ALLOCATION) as AllocationClass[]).map(t => `${CLASS_LABELS[t]}: %${(100 * (byClass[t] || 0) / total).toFixed(0)} → hedef %${TARGET_ALLOCATION[t].target}${t === 'commodity' ? ' (fiziki, satılmaz)' : ''}`).join(' · ');
+  const alloc = (Object.keys(TARGET_ALLOCATION) as AllocationClass[]).map(t => {
+    const note = t === 'commodity' ? ' (fiziki, satılmaz)' : TARGET_ALLOCATION[t].target === 0 ? ' (planda yok, alım yok)' : '';
+    return `${CLASS_LABELS[t]}: %${(100 * (byClass[t] || 0) / total).toFixed(0)} → hedef %${TARGET_ALLOCATION[t].target}${note}`;
+  }).join(' · ');
   const top = [...inv].sort((a, b) => valEUR(b) - valEUR(a)).slice(0, 15)
     .map(h => `${h.symbol} (${h.asset_type}): €${Math.round(valEUR(h)).toLocaleString('de-DE')}, ağırlık %${(100 * valEUR(h) / total).toFixed(1)}`).join('\n');
   const m = eur.mtd, lf = eur.lastFull;

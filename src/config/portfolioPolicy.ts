@@ -5,7 +5,8 @@
 // AI Advisor (aiAdvisorService) HEPSİ buradan okur.
 //
 // Profil: Romanya yerleşiği, EUR-bazlı ölçüm, ORTA risk, gelir = DİNAMİK MAAŞ (kâr havuzu).
-// Hedef (2026-10-13, kasa hariç portföy): hisse 62 / güvenli taraf 14 / altın 10 / kripto 5 / fon 4 / nakit 5.
+// Hedef (2026-12-14, kasa hariç portföy): hisse 66 / güvenli taraf 14 / altın 10 / kripto 5 / fon 0 / nakit 5.
+// Fon sınıfı plandan çıktı: hedef 0, bant yok. Elde fon yoksa sapma sayılmaz; fon alımı önerilmez.
 // Güvenli taraf = Eurobond + Para Piyasası (XEON) + Hazine Bonosu ETF (IB01).
 // Haftalık alım: EUR nakitten €1.000, tamamı VWCE. €7.000 EUR nakit kenarda.
 // V3YL ve XEON'a yeni alım yok; XEON ancak güvenli taraf %14 altına inerse.
@@ -25,13 +26,14 @@ export interface AllocationBand {
 export type AllocationClass = 'stock' | 'safe' | 'commodity' | 'crypto' | 'fund' | 'currency';
 
 // Sınıf → hedef bant (yüzde). Toplam target = 100. Kasa bu hesaba girmez.
-// Bantlar spec'teki açık aralıklardır (kripto/fon/nakit, ±5'ten daha dardır).
+// Bantlar hedefin çevresindeki açık aralıklardır (kripto ve nakit ±5'ten daha dardır).
+// Fonun bandı yoktur: min = max = hedef = 0. %0 fon bant dışı değildir ve alım adayı olmaz.
 export const TARGET_ALLOCATION: Record<AllocationClass, AllocationBand> = {
-  stock:     { min: 57, max: 67, target: 62 }, // hisse — büyüme motoru
+  stock:     { min: 61, max: 71, target: 66 }, // hisse — büyüme motoru
   safe:      { min: 9,  max: 19, target: 14 }, // eurobond + para piyasası + hazine bonosu ETF
   commodity: { min: 5,  max: 15, target: 10 }, // ALTIN — FİZİKİ, satılamaz
   crypto:    { min: 2,  max: 8,  target: 5  }, // BTC, elle yönetilir
-  fund:      { min: 2,  max: 6,  target: 4  }, // gelir/karma fonlar
+  fund:      { min: 0,  max: 0,  target: 0  }, // planda yok; elde yoksa sapma değil, alım yok
   currency:  { min: 2,  max: 8,  target: 5  }, // likit nakit tamponu (kasa değil)
 };
 

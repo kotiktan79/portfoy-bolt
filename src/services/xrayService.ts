@@ -422,12 +422,13 @@ export function analyzeXRay(holdings: Holding[]): XRayReport {
     valueByClass[cls] = (valueByClass[cls] || 0) + p.value;
   }
   const allocBase = totalValue - houseValue;
+  // Fon hedefi 0 olsa da satır kalır: %0 fonun sapması 0'dır, alım önerisi üretmez.
   const allocationDrift: AllocationDrift[] = (Object.keys(DEFAULT_TARGETS) as AllocationClass[]).map(at => {
     const value = valueByClass[at] || 0;
     const currentPct = allocBase > 0 ? (value / allocBase) * 100 : 0;
     const targetPct = DEFAULT_TARGETS[at];
     return { asset_type: at, value, currentPct, targetPct, drift: currentPct - targetPct };
-  }).filter(d => d.currentPct > 0.5 || d.targetPct > 0);
+  });
 
   const bigDrifts = allocationDrift.filter(d => Math.abs(d.drift) > 10);
   if (bigDrifts.length > 0) {

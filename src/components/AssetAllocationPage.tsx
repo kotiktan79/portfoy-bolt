@@ -165,7 +165,7 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
           {/* Pie Chart */}
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 border border-slate-200 dark:border-gray-700 shadow-sm">
             <h2 className="text-lg sm:text-xl font-bold mb-1 text-gray-900 dark:text-white">Politika dağılımı</h2>
-            <p className="text-xs text-slate-500 dark:text-gray-400 mb-4">Hisse 62 · güvenli taraf 14 · altın 10 · kripto 5 · fon 4 · nakit 5. Kasa ve Ev Parası yok. Kapalı pozisyon yok.</p>
+            <p className="text-xs text-slate-500 dark:text-gray-400 mb-4">Hisse 66 · güvenli taraf 14 · altın 10 · kripto 5 · fon 0 · nakit 5. Fonun bandı yok. Kasa ve Ev Parası yok. Kapalı pozisyon yok.</p>
             {houseMoneyTRY > 0 && (
               <p className="text-xs text-slate-600 dark:text-gray-300 mb-4">
                 Ev Parası {fmtTRY0(houseMoneyTRY)}{houseMoneyEUR > 0 ? ` · €${Math.round(houseMoneyEUR).toLocaleString('de-DE')}` : ''} — hedef ve dengeleme dışı.

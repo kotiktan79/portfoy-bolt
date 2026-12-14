@@ -296,7 +296,7 @@ export function calculateRebalance(
   return allocations.sort((a, b) => b.value - a.value);
 }
 
-// TEK KAYNAK: src/config/portfolioPolicy.ts (hisse 62 / güvenli taraf 14 / fon 4 / altın 10 / kripto 5 / nakit 5).
+// TEK KAYNAK: src/config/portfolioPolicy.ts (hisse 66 / güvenli taraf 14 / fon 0 / altın 10 / kripto 5 / nakit 5).
 // Eski sabit tablo (hisse 40 / kripto 20 / döviz 15 / fon 15 / eurobond 5 / altın 5) ana sayfada
 // 'Hedefe Ulaşma Planı' ile ÇELİŞEN öneriler üretiyordu ('altın sat, ₺1,3M BTC al') — denetim 2026-09-20.
 export function getDefaultTargetAllocations(): Record<string, number> {

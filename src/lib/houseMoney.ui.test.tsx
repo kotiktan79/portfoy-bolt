@@ -41,6 +41,7 @@ describe('Ev Parası ekranda ayrı durur', () => {
     expect(screen.queryByText('≈ €32.470')).not.toBeInTheDocument();
     expect(screen.getAllByText('₺9.050').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Fon').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Hisse 66 · güvenli taraf 14 · altın 10 · kripto 5 · fon 0 · nakit 5/)).toBeInTheDocument();
     expect(screen.queryByText('GPY1PPF')).not.toBeInTheDocument();
   });
 

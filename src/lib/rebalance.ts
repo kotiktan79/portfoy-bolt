@@ -99,7 +99,7 @@ export function planRebalance(opts: {
     }
 
     const laggard = rows
-      .filter(r => r.drift < -0.05)
+      .filter(r => r.targetPct > 0 && r.drift < -0.05)
       .sort((a, b) => a.drift - b.drift)[0];
     if (laggard) {
       const gap = Math.max(0, (laggard.targetPct / 100) * total - laggard.valueEUR);
@@ -152,7 +152,8 @@ export function planRebalance(opts: {
             amountEUR: excess,
           });
         }
-      } else if (r.drift < -TRADE_DRIFT_POINTS) {
+      } else if (r.targetPct > 0 && r.drift < -TRADE_DRIFT_POINTS) {
+        // Hedef 0 (fon) asla alım adayı değildir: pay negatif olamaz, sapma alım eşiğine inmez.
         const short = Math.max(0, (r.targetPct / 100) * total - r.valueEUR);
         actions.push({
           id: `buy-${r.key}`,

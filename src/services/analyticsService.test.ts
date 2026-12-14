@@ -61,11 +61,11 @@ describe('getDefaultTargetAllocations', () => {
 
   it('should include the policy classes', () => {
     const defaults = getDefaultTargetAllocations();
-    expect(defaults.stock).toBe(62);
+    expect(defaults.stock).toBe(66);
     expect(defaults.safe).toBe(14);
     expect(defaults.commodity).toBe(10);
     expect(defaults.crypto).toBe(5);
-    expect(defaults.fund).toBe(4);
+    expect(defaults.fund).toBe(0);
     expect(defaults.currency).toBe(5);
   });
 });

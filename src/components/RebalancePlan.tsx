@@ -44,14 +44,16 @@ export function RebalancePlan({ holdings, totalCashValue }: { holdings: Holding[
             <div className="flex items-center justify-between mb-1 gap-2">
               <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{r.label}</span>
               <span className={`text-[11px] tabular-nums ${r.outsideBand ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-500 dark:text-gray-400'}`}>
-                %{r.currentPct.toFixed(1)} · hedef %{r.targetPct} · bant %{r.min}–{r.max}
+                %{r.currentPct.toFixed(1)} · hedef %{r.targetPct}{r.max > r.min ? ` · bant %${r.min}–${r.max}` : ''}
               </span>
             </div>
             <div className="relative h-2.5 rounded-full bg-slate-100 dark:bg-gray-800 mb-1">
-              <div
-                className="absolute top-0 h-full rounded-full bg-emerald-200/80 dark:bg-emerald-900/50"
-                style={{ left: `${r.min}%`, width: `${r.max - r.min}%` }}
-              />
+              {r.max > r.min && (
+                <div
+                  className="absolute top-0 h-full rounded-full bg-emerald-200/80 dark:bg-emerald-900/50"
+                  style={{ left: `${r.min}%`, width: `${r.max - r.min}%` }}
+                />
+              )}
               <div className="absolute top-0 h-full w-0.5 bg-gray-900 dark:bg-white" style={{ left: `${r.targetPct}%` }} title={`Hedef %${r.targetPct}`} />
               <div
                 className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-gray-900 ${r.outsideBand ? 'bg-amber-500' : 'bg-brand-600'}`}
@@ -60,7 +62,9 @@ export function RebalancePlan({ holdings, totalCashValue }: { holdings: Holding[
             </div>
             <p className="text-[10px] text-slate-500 dark:text-gray-400">
               Sapma {r.drift >= 0 ? '+' : ''}{r.drift.toFixed(1)} puan
-              {r.outsideBand ? ' · bant dışı' : ' · bant içinde'}
+              {r.max > r.min
+                ? (r.outsideBand ? ' · bant dışı' : ' · bant içinde')
+                : (r.drift > 0.05 ? ' · hedefin üstünde' : ' · hedefte')}
               {r.hint ? ` · ${r.hint}` : ''}
             </p>
             {r.key === 'currency' && <CashContents holdings={holdings} />}

@@ -134,7 +134,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const cls = allocationClassFor(h); if (!cls) continue;
       const band = TARGET_ALLOCATION[cls];
       const weight = invTotal > 0 ? (valTRY(h) / invTotal) * 100 : 0;
-      if (weight > band.max) {
+      // Bantı olmayan sınıf (fon, hedef 0) üst bant uyarısı üretmez; %0 fon sapma sayılmaz.
+      if (band.max > band.min && weight > band.max) {
         alerts.push({
           type: 'info',
           title: `${h.symbol} tek başına ${h.asset_type} üst bandını aşıyor`,
@@ -152,7 +153,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       byClass[cls] = (byClass[cls] || 0) + valTRY(h);
     }
     for (const [type, value] of Object.entries(byClass)) {
-      const band = TARGET_ALLOCATION[type as keyof typeof TARGET_ALLOCATION]; if (!band || !(invTotal > 0)) continue;
+      const band = TARGET_ALLOCATION[type as keyof typeof TARGET_ALLOCATION]; if (!band || !(band.max > band.min) || !(invTotal > 0)) continue;
       const pct = (value / invTotal) * 100;
       if (pct > band.max + 10) {
         alerts.push({
