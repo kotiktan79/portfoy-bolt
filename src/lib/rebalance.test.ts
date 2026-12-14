@@ -101,22 +101,25 @@ describe('planRebalance', () => {
     expect(noXeon.actions.find(a => a.kind === 'transfer')).toBeUndefined();
   });
 
-  it('fon hedefi 0: %0 bant dışı değil, fon alımı yok', () => {
+  it('fon hedefi 0 ve elde yoksa satır yok; elde varsa satır durur, alım yok', () => {
     const onTarget = planRebalance({ valuesEUR: atTarget });
-    const fund = onTarget.rows.find(r => r.key === 'fund')!;
-    expect(fund).toMatchObject({ targetPct: 0, min: 0, max: 0, outsideBand: false });
-    expect(fund.currentPct).toBeCloseTo(0, 5);
-    expect(fund.drift).toBeCloseTo(0, 5);
-    expect(Number.isFinite(fund.drift)).toBe(true);
+    expect(onTarget.rows.find(r => r.key === 'fund')).toBeUndefined();
+    expect(onTarget.rows.reduce((s, r) => s + r.currentPct, 0)).toBeCloseTo(100, 5);
+    expect(onTarget.actions.some(a => a.id === 'buy-fund' || /fon/i.test(a.title))).toBe(false);
 
     const skewed = planRebalance({
       valuesEUR: { stock: 20, safe: 14, commodity: 10, crypto: 5, fund: 0, currency: 51 },
     });
-    const skewedFund = skewed.rows.find(r => r.key === 'fund')!;
-    expect(skewedFund.outsideBand).toBe(false);
-    expect(skewedFund.drift).toBeCloseTo(0, 5);
+    expect(skewed.rows.find(r => r.key === 'fund')).toBeUndefined();
     expect(skewed.actions.some(a => a.id === 'buy-fund' || (a.kind === 'direct' && /fon/i.test(a.title)) || (a.kind === 'trade' && /^Fon al/.test(a.title)))).toBe(false);
     expect(skewed.rows.every(r => Number.isFinite(r.currentPct) && Number.isFinite(r.drift))).toBe(true);
+
+    const held = planRebalance({
+      valuesEUR: { stock: 60, safe: 14, commodity: 10, crypto: 5, fund: 6, currency: 5 },
+    });
+    const fund = held.rows.find(r => r.key === 'fund')!;
+    expect(fund.valueEUR).toBe(6);
+    expect(fund.targetPct).toBe(0);
   });
 
   it('kasa bakiyesi hesaba girmez', () => {

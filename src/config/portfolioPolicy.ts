@@ -46,6 +46,14 @@ export const CLASS_LABELS: Record<AllocationClass, string> = {
   currency: 'Nakit',
 };
 
+/**
+ * Hedefi 0 ve elde değeri 0 olan sınıf (fon) satır ve dilim olmaz.
+ * Değer 0'dan büyükse satır durur.
+ */
+export function allocationClassVisible(targetPct: number, value: number): boolean {
+  return !(targetPct === 0 && !(value > 0));
+}
+
 /** Hisse satırında gösterilen iç kompozisyon (bilgi). Ayrı rebalans bantı değildir. */
 export const STOCK_MIX_HINT = 'İçinde: küresel ETF ~%75, TL hisse ~%25';
 

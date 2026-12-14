@@ -1,6 +1,6 @@
 import { Holding } from '../lib/supabase';
 import { INFLATION_EUR } from '../lib/eurPnl';
-import { TARGET_ALLOCATION, PHYSICAL_FIXED_TYPES, allocationClassFor, isHouseMoney, effectiveAssetType, CLASS_LABELS, type AllocationClass } from '../config/portfolioPolicy';
+import { TARGET_ALLOCATION, PHYSICAL_FIXED_TYPES, allocationClassFor, isHouseMoney, effectiveAssetType, CLASS_LABELS, allocationClassVisible, type AllocationClass } from '../config/portfolioPolicy';
 import { getFxRatesFromHoldings, holdingValueTRY, holdingCostTRY } from '../lib/fx';
 import { isHiddenPosition } from '../lib/openPosition';
 
@@ -422,13 +422,13 @@ export function analyzeXRay(holdings: Holding[]): XRayReport {
     valueByClass[cls] = (valueByClass[cls] || 0) + p.value;
   }
   const allocBase = totalValue - houseValue;
-  // Fon hedefi 0 olsa da satır kalır: %0 fonun sapması 0'dır, alım önerisi üretmez.
+  // Hedef 0 ve değer 0 (fon, elde yok) X-Ray satırı değildir. Değer > 0 ise sapma görünür.
   const allocationDrift: AllocationDrift[] = (Object.keys(DEFAULT_TARGETS) as AllocationClass[]).map(at => {
     const value = valueByClass[at] || 0;
     const currentPct = allocBase > 0 ? (value / allocBase) * 100 : 0;
     const targetPct = DEFAULT_TARGETS[at];
     return { asset_type: at, value, currentPct, targetPct, drift: currentPct - targetPct };
-  });
+  }).filter(d => allocationClassVisible(d.targetPct, d.value));
 
   const bigDrifts = allocationDrift.filter(d => Math.abs(d.drift) > 10);
   if (bigDrifts.length > 0) {

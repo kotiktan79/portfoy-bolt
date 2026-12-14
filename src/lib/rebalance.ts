@@ -2,7 +2,7 @@
 // Bantlar portfolioPolicy.TARGET_ALLOCATION. Saf fonksiyon; ekran ve test aynı sonucu alır.
 
 import {
-  TARGET_ALLOCATION, CLASS_LABELS, PHYSICAL_FIXED_TYPES, STOCK_MIX_HINT,
+  TARGET_ALLOCATION, CLASS_LABELS, PHYSICAL_FIXED_TYPES, STOCK_MIX_HINT, allocationClassVisible,
   type AllocationClass,
 } from '../config/portfolioPolicy';
 
@@ -168,5 +168,7 @@ export function planRebalance(opts: {
   }
 
   actions.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'tr'));
-  return { rows, actions, annual, totalEUR: total };
+  // Hedef 0 ve değer 0 (fon, elde yok) ekran satırı değildir. Değer > 0 ise satır kalır.
+  const visible = rows.filter(r => allocationClassVisible(r.targetPct, r.valueEUR));
+  return { rows: visible, actions, annual, totalEUR: total };
 }

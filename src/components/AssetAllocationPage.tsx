@@ -5,7 +5,7 @@ import { TrendingUp, TrendingDown, PieChart as PieIcon } from 'lucide-react';
 import { getFxRatesFromHoldings, holdingValueTRY, holdingCostTRY } from '../lib/fx';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { assetColor, chartChrome, fmtAxisTRY, fmtTRY0 } from '../lib/chartTheme';
-import { CLASS_LABELS, TARGET_ALLOCATION, allocationClassFor, isHouseMoney, type AllocationClass } from '../config/portfolioPolicy';
+import { CLASS_LABELS, TARGET_ALLOCATION, allocationClassFor, allocationClassVisible, isHouseMoney, type AllocationClass } from '../config/portfolioPolicy';
 import { isHiddenPosition } from '../lib/openPosition';
 
 interface AssetAllocationPageProps {
@@ -86,20 +86,24 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
     ...data,
     profitPercent: data.investment > 0 ? (data.profit / data.investment) * 100 : 0,
   }));
+  const shownAssets = assetData.filter(d => allocationClassVisible(
+    TARGET_ALLOCATION[d.type as AllocationClass]?.target ?? 0,
+    d.value,
+  ));
 
   const totalValue = assetData.reduce((sum, d) => sum + d.value, 0);
   const totalInvestment = assetData.reduce((sum, d) => sum + d.investment, 0);
   const totalProfit = assetData.reduce((sum, d) => sum + d.profit, 0);
   const totalProfitPercent = totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
 
-  const pieData = assetData.filter(d => d.value > 0).map(d => ({
+  const pieData = shownAssets.filter(d => d.value > 0).map(d => ({
     name: d.typeName,
     value: d.value,
     percent: totalValue > 0 ? (d.value / totalValue) * 100 : 0,
     color: d.color,
   }));
 
-  const profitData = assetData
+  const profitData = shownAssets
     .map(d => ({
       name: d.typeName,
       profit: d.profit,
@@ -165,7 +169,7 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
           {/* Pie Chart */}
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 border border-slate-200 dark:border-gray-700 shadow-sm">
             <h2 className="text-lg sm:text-xl font-bold mb-1 text-gray-900 dark:text-white">Politika dağılımı</h2>
-            <p className="text-xs text-slate-500 dark:text-gray-400 mb-4">Hisse 66 · güvenli taraf 14 · altın 10 · kripto 5 · fon 0 · nakit 5. Fonun bandı yok. Kasa ve Ev Parası yok. Kapalı pozisyon yok.</p>
+            <p className="text-xs text-slate-500 dark:text-gray-400 mb-4">Hisse 66 · güvenli taraf 14 · altın 10 · kripto 5 · nakit 5. Kasa ve Ev Parası yok. Kapalı pozisyon yok.</p>
             {houseMoneyTRY > 0 && (
               <p className="text-xs text-slate-600 dark:text-gray-300 mb-4">
                 Ev Parası {fmtTRY0(houseMoneyTRY)}{houseMoneyEUR > 0 ? ` · €${Math.round(houseMoneyEUR).toLocaleString('de-DE')}` : ''} — hedef ve dengeleme dışı.
@@ -244,7 +248,7 @@ export function AssetAllocationPage({ holdings, onBack }: AssetAllocationPagePro
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-gray-700">
-                {assetData
+                {shownAssets
                   .sort((a, b) => b.value - a.value)
                   .map((asset) => (
                     <tr key={asset.type} className="hover:bg-slate-50 dark:hover:bg-gray-700/30 transition-colors">
