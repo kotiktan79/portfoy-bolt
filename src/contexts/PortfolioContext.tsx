@@ -297,15 +297,6 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           initializeWebSocketConnection(cryptoSymbols);
         }
 
-        await updatePricesForHoldings(data);
-
-        const currentPrices: Record<string, number> = {};
-        data.forEach(h => {
-          if (h.current_price > 0) {
-            currentPrices[h.id] = h.current_price;
-          }
-        });
-
         const stored = dailyOpenPricesRef.current;
         let needsSave = false;
         for (const h of data) {
@@ -316,8 +307,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         }
         if (needsSave) {
           dailyOpenPricesRef.current = stored;
-          await saveDailyOpenPrices(data, stored);
+          void saveDailyOpenPrices(data, stored);
         }
+
+        // Ekran veritabanındaki fiyatla açılır. Canlı kotasyon bitince state güncellenir.
+        setLoading(false);
+        void updatePricesForHoldings(data);
       }
     } catch (error) {
       console.error('Error loading holdings:', error);

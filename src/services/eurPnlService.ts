@@ -10,6 +10,8 @@ export type { EurDaily };
 export { RELIABLE_FROM, INFLATION_EUR };
 
 let _cache: { ts: number; value: EurModel } | null = null;
+let _inflight: Promise<EurModel> | null = null;
+let _loadGen = 0;
 const TTL = 5 * 60 * 1000;
 
 const dailyRows = (rows: Array<{ day: string; rate: number }> | null) => (rows || []).map(r => ({ recorded_at: String(r.day), rate: Number(r.rate) }));
@@ -33,6 +35,20 @@ export async function fetchAll<T>(name: string, build: () => any): Promise<T[]> 
 
 async function load(): Promise<EurModel> {
   if (_cache && Date.now() - _cache.ts < TTL) return _cache.value;
+  if (_inflight) return _inflight;
+  const gen = _loadGen;
+  const pending = fetchEurModel().then((value) => {
+    if (gen === _loadGen) _cache = { ts: Date.now(), value };
+    return value;
+  });
+  _inflight = pending;
+  void pending.finally(() => {
+    if (_inflight === pending) _inflight = null;
+  });
+  return pending;
+}
+
+async function fetchEurModel(): Promise<EurModel> {
   const OTHER_CCY = ['RUB', 'RON', 'GBP', 'CHF'];   // TRY/USD/EUR dışı; exchange_rates_daily'de mevcut
   const rateQ = (ccy: string) => () => supabase.from('exchange_rates_daily').select('day,rate')
     .eq('from_currency', ccy).eq('to_currency', 'TRY').eq('source', 'api').gte('day', RELIABLE_FROM).order('day', { ascending: true });
@@ -90,7 +106,6 @@ async function load(): Promise<EurModel> {
     })),
   });
   if (!value.health.ok) console.error(`eurPnl: kur serisi ${value.health.lastEurRateDay}'de bitiyor, snapshot ${value.health.lastSnapDay} — hesap GÜVENİLMEZ`);
-  _cache = { ts: Date.now(), value };
   return value;
 }
 
@@ -101,7 +116,13 @@ export async function getRealizedTryByDay(): Promise<Map<string, number>> {
 }
 export async function getEurMonths(): Promise<MonthRow[]> { return (await load()).months; }
 export async function getEurPnlHealth() { return (await load()).health; }
-export function invalidateEurPnlCache() { _cache = null; _rzCache = null; _cpCache.clear(); }
+export function invalidateEurPnlCache() {
+  _loadGen++;
+  _cache = null;
+  _inflight = null;
+  _rzCache = null;
+  _cpCache.clear();
+}
 
 const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 export const monthLabel = (ym: string) => `${MONTHS_TR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;

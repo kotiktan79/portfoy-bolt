@@ -188,38 +188,63 @@ export async function convertAmount(
   return amount * rate;
 }
 
-export async function updateExchangeRates(): Promise<void> {
-  const currencies = ['USD', 'EUR', 'GBP', 'TRY', 'RON', 'RUB', 'CHF'];
-  const rates: Array<{ from: string; to: string; rate: number }> = [];
+// Ekran getExchangeRate ile son kayıtlı kuru okur. Arka plan yalnız USD ve EUR'u
+// TRY'ye karşı, en fazla saatte bir tazeler. GBP/CHF/RON/RUB ve diğer çiftler
+// tabloda durur; günlük snapshot onları yazar, eksik çift ilk okumada tek tek çekilir.
+const FX_REFRESH_MS = 60 * 60 * 1000;
+const FX_REFRESH_PAIRS = [
+  ['USD', 'TRY'],
+  ['EUR', 'TRY'],
+] as const;
 
-  for (const from of currencies) {
-    for (const to of currencies) {
-      if (from === to) continue;
-
-      let rate = await fetchExchangeRateFromAPI(from, to);
-      if (to.toUpperCase() === 'TRY' && from.toUpperCase() !== 'TRY') {
-        rate = await fetchCrossCheckedTry(from, rate);
-      }
-      if (rate) {
-        rates.push({ from, to, rate });
-      }
-    }
+async function storedRateAgeMs(from: string, to: string): Promise<number | null> {
+  try {
+    const { data, error } = await supabase
+      .from('exchange_rates')
+      .select('recorded_at')
+      .eq('from_currency', from)
+      .eq('to_currency', to)
+      .order('recorded_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.recorded_at) return null;
+    const age = Date.now() - new Date(String(data.recorded_at)).getTime();
+    return Number.isFinite(age) ? age : null;
+  } catch {
+    return null;
   }
+}
 
-  if (rates.length > 0) {
-    try {
-      await supabase.from('exchange_rates').insert(
-        rates.map((r) => ({
-          from_currency: r.from,
-          to_currency: r.to,
-          rate: r.rate,
-          recorded_at: new Date().toISOString(),
-          source: 'api',
-        }))
-      );
-    } catch (error) {
-      console.error('Error updating exchange rates:', error);
-    }
+let fxRefresh: Promise<void> | null = null;
+
+export function updateExchangeRates(): Promise<void> {
+  if (fxRefresh) return fxRefresh;
+  fxRefresh = refreshUsdEurTry().finally(() => { fxRefresh = null; });
+  return fxRefresh;
+}
+
+async function refreshUsdEurTry(): Promise<void> {
+  const rates: Array<{ from: string; to: string; rate: number }> = [];
+  for (const [from, to] of FX_REFRESH_PAIRS) {
+    const age = await storedRateAgeMs(from, to);
+    if (age != null && age >= 0 && age < FX_REFRESH_MS) continue;
+    let rate = await fetchExchangeRateFromAPI(from, to);
+    if (to === 'TRY') rate = await fetchCrossCheckedTry(from, rate);
+    if (rate) rates.push({ from, to, rate });
+  }
+  if (rates.length === 0) return;
+  try {
+    await supabase.from('exchange_rates').insert(
+      rates.map((r) => ({
+        from_currency: r.from,
+        to_currency: r.to,
+        rate: r.rate,
+        recorded_at: new Date().toISOString(),
+        source: 'api',
+      }))
+    );
+  } catch (error) {
+    console.error('Error updating exchange rates:', error);
   }
 }
 
@@ -377,18 +402,18 @@ export async function normalizeToBaseCurrency(
 
 let exchangeRateInterval: ReturnType<typeof setInterval> | null = null;
 
-export async function startExchangeRateUpdates(): Promise<void> {
+export function startExchangeRateUpdates(): void {
   if (exchangeRateInterval) return;
 
-  await updateExchangeRates();
+  void updateExchangeRates().catch((error) => {
+    console.error('Exchange rate update failed:', error);
+  });
 
-  exchangeRateInterval = setInterval(async () => {
-    try {
-      await updateExchangeRates();
-    } catch (error) {
+  exchangeRateInterval = setInterval(() => {
+    void updateExchangeRates().catch((error) => {
       console.error('Exchange rate update failed:', error);
-    }
-  }, 3600000);
+    });
+  }, FX_REFRESH_MS);
 }
 
 export function stopExchangeRateUpdates(): void {
