@@ -748,7 +748,7 @@ async function updateFundPrices(supabase: any, holdings: any[], result: PriceRes
         oldPrice: Number(h.current_price) || 0,
         nextPrice: next,
       });
-      if (!plan.write) {
+      if (plan.write === false) {
         if (plan.reason === 'daily-anomaly' || plan.reason === 'unlock-anomaly') {
           log.push(`${h.symbol}: fon anomali reddedildi (${h.current_price} → ${next})`);
         } else if (mappedCode) {

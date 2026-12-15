@@ -1,10 +1,10 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Moon, Plus, RefreshCw, Sun, Wallet } from 'lucide-react';
 import { usePortfolio } from '../contexts/PortfolioContext';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { HomeBalance } from '../components/home/HomeBalance';
 import { HomeOfficialMonth } from '../components/home/HomeOfficialMonth';
-import { HomeWealthChart } from '../components/home/HomeWealthChart';
 import { HomeHoldingsPreview } from '../components/home/HomeHoldingsPreview';
 import { useHomeReports } from '../components/home/useHomeReports';
 import { DailyNetChangeCard } from '../components/DailyNetAndSchedule';
@@ -16,6 +16,16 @@ import KarCuzdani from '../components/KarCuzdani';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/home/ui/card';
 import { Button } from '../components/home/ui/button';
 import '../components/home/home.css';
+
+const HomeWealthChart = lazy(() => import('../components/home/HomeWealthChart').then(m => ({ default: m.HomeWealthChart })));
+
+function WealthChartFallback() {
+  return (
+    <div role="status" aria-label="Grafik yükleniyor" className="h-72 rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <p className="px-5 py-6 text-sm text-slate-500">Grafik yükleniyor…</p>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const { holdings, totalCashValue, loading, refreshing, handleRefresh } = usePortfolio();
@@ -38,7 +48,9 @@ export default function HomePage() {
           <DailyNetChangeCard holdings={holdings} variant="home" />
           <HomeOfficialMonth report={latest} />
         </div>
-        <HomeWealthChart isDark={isDark} history={reports.data?.history ?? []} loading={reports.loading} error={reports.error} />
+        <Suspense fallback={<WealthChartFallback />}>
+          <HomeWealthChart isDark={isDark} history={reports.data?.history ?? []} loading={reports.loading} error={reports.error} />
+        </Suspense>
         <HomeHoldingsPreview holdings={holdings} />
         <div className="flex flex-wrap gap-3">
           <Button asChild><Link to="/holdings?add=1"><Plus size={16} aria-hidden="true" />Varlık ekle</Link></Button>
