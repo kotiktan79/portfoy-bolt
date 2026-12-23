@@ -10,6 +10,7 @@ export function CashLedgerPanel({ initialBalances }: { initialBalances?: CashBal
   const [received, setReceived] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const visibleBalances = balances.filter(b => Number(b.balance) !== 0);
   useEffect(() => {
     if (initialBalances) return;
     let active = true;
@@ -19,7 +20,7 @@ export function CashLedgerPanel({ initialBalances }: { initialBalances?: CashBal
   }, [initialBalances]);
   return <section className="card-secondary p-4 m-4">
     <h3 className="text-sm font-semibold">Kasa defteri</h3>
-    {balances.map(b => (
+    {visibleBalances.map(b => (
       <div key={b.id} className="text-xs mt-2">
         {b.currency}: {Number(b.balance).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}
       </div>
@@ -35,9 +36,9 @@ export function CashLedgerPanel({ initialBalances }: { initialBalances?: CashBal
         finally { try { setBalances(await readCashLedger()); } catch { /* mevcut görünümü koru */ } setBusy(false); }
       }}>
         <fieldset disabled={busy} className="flex flex-wrap gap-2">
-          <select required aria-label="Çıkış dövizi" value={from} onChange={e => setFrom(e.target.value)}><option value="">Çıkış dövizi</option>{balances.map(b => <option key={b.id}>{b.currency}</option>)}</select>
+          <select required aria-label="Çıkış dövizi" value={from} onChange={e => setFrom(e.target.value)}><option value="">Çıkış dövizi</option>{visibleBalances.map(b => <option key={b.id}>{b.currency}</option>)}</select>
           <input required aria-label="Çıkış tutarı" type="number" min="0.00000001" step="any" placeholder="Çıkış tutarı" value={amount} onChange={e => setAmount(e.target.value)} className="w-32" />
-          <select required aria-label="Giriş dövizi" value={to} onChange={e => setTo(e.target.value)}><option value="">Giriş dövizi</option>{balances.filter(b => b.currency !== from).map(b => <option key={b.id}>{b.currency}</option>)}</select>
+          <select required aria-label="Giriş dövizi" value={to} onChange={e => setTo(e.target.value)}><option value="">Giriş dövizi</option>{balances.filter(b => b.currency !== from && !(b.currency === 'RUB' && Number(b.balance) === 0)).map(b => <option key={b.id}>{b.currency}</option>)}</select>
           <input required aria-label="Alınan tutar" type="number" min="0.00000001" step="any" placeholder="Alınan tutar" value={received} onChange={e => setReceived(e.target.value)} className="w-32" />
           <button type="submit" className="px-3 py-1 rounded bg-brand-600 text-white">{busy ? 'Kaydediliyor…' : 'Çevirmeyi kaydet'}</button>
         </fieldset>
