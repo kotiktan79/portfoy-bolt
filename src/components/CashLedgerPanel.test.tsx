@@ -34,4 +34,25 @@ describe('CashLedgerPanel görünümü', () => {
     expect(screen.getByLabelText('Alınan tutar')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Çevirmeyi kaydet' })).toBeEnabled();
   });
+
+  it('sıfır bakiyeli ruble ve diğer boş kasalar gizlenir; euro kasa durur', () => {
+    const rows: CashBalance[] = [
+      { id: 'EUR', user_id: 'fixture', currency: 'EUR', balance: 213.87, total_deposits: 213.87, total_withdrawals: 0, realized_profit: 0, updated_at: '' },
+      { id: 'RUB', user_id: 'fixture', currency: 'RUB', balance: 0, total_deposits: 500_000, total_withdrawals: 500_000, realized_profit: 0, updated_at: '' },
+      { id: 'USD', user_id: 'fixture', currency: 'USD', balance: 0, total_deposits: 0, total_withdrawals: 0, realized_profit: 0, updated_at: '' },
+      { id: 'GBP', user_id: 'fixture', currency: 'GBP', balance: 0, total_deposits: 0, total_withdrawals: 0, realized_profit: 0, updated_at: '' },
+    ];
+    render(<CashLedgerPanel initialBalances={rows} />);
+    expect(screen.getByText('EUR: 213,87')).toBeInTheDocument();
+    expect(screen.queryByText(/RUB:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/USD:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/GBP:/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Döviz çevir'));
+    const from = screen.getByLabelText('Çıkış dövizi');
+    const to = screen.getByLabelText('Giriş dövizi');
+    expect(from).toHaveTextContent('EUR');
+    expect(from).not.toHaveTextContent('RUB');
+    expect(to).not.toHaveTextContent('RUB');
+    expect(to).toHaveTextContent('USD');
+  });
 });
