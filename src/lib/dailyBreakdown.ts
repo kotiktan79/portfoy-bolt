@@ -28,7 +28,34 @@ export interface DailyBreakdown {
 
 const isFxCash = (h: Holding, s: string) => h.asset_type === 'currency' && (h.symbol === s || (s === 'EURO' && h.symbol === 'EUR'));
 
-export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, number>, snapshotTRY: number, prevEurRate?: number, flowEUR = 0): DailyBreakdown | null {
+export interface KasaBreakdownSlice {
+  nowTRY: number;
+  prevTRY: number;
+  fxEUR: number;
+}
+
+/** Bugünkü adet × kapanış fiyatı. Kasa örtüşmesi ve döküm aynı tabanı kullanır. */
+export function holdingsAtCloseTRY(holdings: Holding[], prevPrices: Record<string, number>, prevEurRate?: number): number | null {
+  const now = getFxRatesFromHoldings(holdings);
+  if (!(now.eur > 0)) return null;
+  const pick = (sym: string, cur: number) => {
+    const h = holdings.find(x => isFxCash(x, sym));
+    const p = h ? Number(prevPrices[String(h.id)]) : NaN;
+    return p > 1 ? p : cur;
+  };
+  const prev: FxRates = { usd: pick('USD', now.usd), eur: prevEurRate ?? pick('EURO', now.eur), gbp: now.gbp };
+  let prevSumTRY = 0;
+  for (const h of holdings.filter(x => x.asset_type !== 'cash' && !isClosedHolding(x))) {
+    const q = Number(h.quantity) || 0;
+    const pN = Number(h.current_price) || 0;
+    const raw = Number(prevPrices[String(h.id)]);
+    const pP = raw > 0 ? raw : pN;
+    prevSumTRY += fxToTRY(q * pP, String(h.currency || 'TRY').toUpperCase(), prev);
+  }
+  return prevSumTRY;
+}
+
+export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, number>, snapshotTRY: number, prevEurRate?: number, flowEUR = 0, kasa?: KasaBreakdownSlice | null): DailyBreakdown | null {
   const now = getFxRatesFromHoldings(holdings);
   if (!(now.eur > 0) || !(snapshotTRY > 0)) return null;
   const pick = (sym: string, cur: number) => {
@@ -61,7 +88,13 @@ export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, n
     });
   }
   rows.sort((a, b) => Math.abs(b.eur) - Math.abs(a.eur));
-  return { rows, fxEUR: fxTRY, flowEUR, gapEUR: (prevSumTRY - snapshotTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - snapshotTRY / prev.eur };
+  const kasaNow = kasa?.nowTRY || 0, kasaPrev = kasa?.prevTRY || 0;
+  const closeTRY = snapshotTRY + kasaPrev;
+  // Snapshot satılmış varlığı hâlâ taşıyorsa bugünkü adet kapanışı eksik kalır; iç satış farkı gap'e yazılmaz.
+  const qtyGapTRY = kasa ? Math.max(0, snapshotTRY - prevSumTRY) : 0;
+  nowTRY += kasaNow;
+  prevSumTRY += kasaPrev + qtyGapTRY;
+  return { rows, fxEUR: fxTRY + (kasa?.fxEUR || 0), flowEUR, gapEUR: (prevSumTRY - closeTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - closeTRY / prev.eur };
 }
 
 /** Mevcut satırları yalnız ekranda gruplar; toplam ve kâr motoru değişmez. */
