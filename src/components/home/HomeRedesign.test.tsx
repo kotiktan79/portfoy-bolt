@@ -24,7 +24,7 @@ vi.mock('recharts', () => ({
   LineChart: ({ data, children }: { data: unknown; children: ReactNode }) => <div><output data-testid="chart-points">{JSON.stringify(data)}</output>{children}</div>,
   Line: () => null, CartesianGrid: () => null, XAxis: () => null, YAxis: () => null, Tooltip: () => null,
 }));
-vi.mock('../../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn() }));
+vi.mock('../../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn(), loadDailyKasaBasis: vi.fn().mockResolvedValue(null) }));
 vi.mock('../../services/eurPnlService', () => ({ getDailyBreakdownFlowEUR: vi.fn(), getLiveEurGain: vi.fn() }));
 const report = { report_date: '2028-01-10', pnl_eur_day: -372.87, pnl_eur_mtd: 1234.56, wealth_eur: 100000 } as DailyReport;
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });

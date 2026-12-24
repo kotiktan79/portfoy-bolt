@@ -8,7 +8,7 @@ import type { Holding } from '../lib/supabase';
 vi.mock('../services/eurPnlService', () => ({ getDailyBreakdownFlowEUR: vi.fn().mockResolvedValue(0) }));
 import { getDailyBreakdownFlowEUR } from '../services/eurPnlService';
 
-vi.mock('../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn() }));
+vi.mock('../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn(), loadDailyKasaBasis: vi.fn().mockResolvedValue(null) }));
 import { loadDailyChangeBasis } from '../services/dailyNetChangeService';
 const basis = { report: { report_date: '2026-11-09', pnl_eur_day: -372.87, wealth_eur: 10000 },
   snap: { v: 500000, d: '2026-11-08', at: '2026-11-08T18:00:00Z', eurRate: 50 }, prevPrices: [] };
