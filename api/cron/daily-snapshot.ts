@@ -12,6 +12,7 @@ import { resolveTryRate, type FxDecision } from '../lib/fxQuote.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAll } from '../lib/eurEngine.js';
 import { externalFlowsFromLedger, ledgerCashTotals } from '../../src/lib/moneyWeightedReturn.js';
+import { cashIncludedInSnapshotTRY, type CashBal, type CashTx, type SnapshotHolding, type SnapshotTrade } from '../../src/lib/kasaDailyWealth.js';
 
 // Yaygın BIST/US hisse split oranları. Fiyat bu oranlardan birine yakın bir
 // faktör kadar düştüyse split olarak şüphelen.
@@ -108,18 +109,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return raw;
     };
 
-    const totalValue = allHoldings.reduce((sum: number, h: any) => {
+    const holdingsValue = allHoldings.reduce((sum: number, h: any) => {
       const v = tryValueOf(h, 'current_price');
       return sum + (isFinite(v) ? v : 0);
     }, 0);
 
-    const totalInvestment = allHoldings.reduce((sum: number, h: any) => {
+    const holdingsInvestment = allHoldings.reduce((sum: number, h: any) => {
       const v = tryValueOf(h, 'purchase_price');
       return sum + (isFinite(v) ? v : 0);
     }, 0);
-
-    const totalPnl = totalValue - totalInvestment;
-    const pnlPercentage = totalInvestment > 0 ? (totalPnl / totalInvestment) * 100 : 0;
 
     const today = new Date().toISOString().split('T')[0];
 
@@ -202,6 +200,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const totalDepositsUSD = ledgerDepositsUSD != null ? ledgerDepositsUSD : (usdRateForTotal > 0 ? totalDepositsTRY / usdRateForTotal : 0);
     const totalWithdrawalsUSD = ledgerWithdrawalsUSD != null ? ledgerWithdrawalsUSD : (usdRateForTotal > 0 ? totalWithdrawalsTRY / usdRateForTotal : 0);
     log.push(`Deposits: ₺${totalDepositsTRY.toFixed(0)} ($${totalDepositsUSD.toFixed(0)}, defter), Withdrawals: ₺${totalWithdrawalsTRY.toFixed(0)}`);
+
+    // Kasa günlük kapanışa dahildir. Satış hasılatı kasaya yazılmış ama holding adedi
+    // henüz düşmemişse (Dec 23 örtüşmesi) o hasılat toplamdan düşülür.
+    let cashTRY = 0;
+    try {
+      const cashRates: Record<string, number> = { TRY: 1 };
+      for (const c of ['USD', 'EUR', 'GBP', 'CHF', 'RON', 'RUB']) cashRates[c] = ccyRate(c);
+      const [cashRows, cashTxs, trades] = await Promise.all([
+        fetchAll<CashBal>('snapCash', () => supabase.from('cash_balances').select('currency,balance').order('currency', { ascending: true })),
+        fetchAll<CashTx>('snapCashTx', () => supabase.from('cash_transactions')
+          .select('created_at,currency,transaction_type,amount,notes,related_holding_id')
+          .order('created_at', { ascending: true }).order('id', { ascending: true })),
+        fetchAll<SnapshotTrade>('snapTrades', () => supabase.from('transactions')
+          .select('holding_id,transaction_type,quantity,total_amount,transaction_date,created_at')
+          .order('transaction_date', { ascending: true }).order('id', { ascending: true })),
+      ]);
+      const included = cashIncludedInSnapshotTRY({
+        cash: cashRows,
+        rates: cashRates,
+        holdings: allHoldings as SnapshotHolding[],
+        trades,
+        cashTxs,
+      });
+      if (included.missing.length) {
+        log.push(`Kasa kuru yok (${included.missing.join(',')}) — snapshot YAZILMADI`);
+        return res.status(200).json({ success: false, error: 'Kasa kuru yok — snapshot atlandı', log });
+      }
+      cashTRY = included.includedTRY;
+      log.push(`Kasa: ₺${included.cashTRY.toFixed(0)}${included.overlapTRY ? `, örtüşme ₺${included.overlapTRY.toFixed(0)} düşüldü` : ''} → kapanışa ₺${cashTRY.toFixed(0)}`);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      log.push(`Kasa okunamadı — snapshot YAZILMADI (holdings-only kapanış sahte günlük sıçrama üretir): ${msg}`);
+      return res.status(200).json({ success: false, error: 'Kasa okunamadı — snapshot atlandı', log });
+    }
+
+    const totalValue = holdingsValue + cashTRY;
+    const totalInvestment = holdingsInvestment + cashTRY;
+    const totalPnl = totalValue - totalInvestment;
+    const pnlPercentage = totalInvestment > 0 ? (totalPnl / totalInvestment) * 100 : 0;
 
     // exchange_rates tablosunu tazele — UI'daki getExchangeRate en yeni satırı
     // okur; tazelenmezse nakit bakiyeler aylar önceki elle girilmiş kurla

@@ -55,7 +55,7 @@ export function holdingsAtCloseTRY(holdings: Holding[], prevPrices: Record<strin
   return prevSumTRY;
 }
 
-export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, number>, snapshotTRY: number, prevEurRate?: number, flowEUR = 0, kasa?: KasaBreakdownSlice | null): DailyBreakdown | null {
+export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, number>, snapshotTRY: number, prevEurRate?: number, flowEUR = 0, kasa?: KasaBreakdownSlice | null, snapshotIncludesCash = false): DailyBreakdown | null {
   const now = getFxRatesFromHoldings(holdings);
   if (!(now.eur > 0) || !(snapshotTRY > 0)) return null;
   const pick = (sym: string, cur: number) => {
@@ -89,9 +89,11 @@ export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, n
   }
   rows.sort((a, b) => Math.abs(b.eur) - Math.abs(a.eur));
   const kasaNow = kasa?.nowTRY || 0, kasaPrev = kasa?.prevTRY || 0;
-  const closeTRY = snapshotTRY + kasaPrev;
+  // Kasa kapanışa yazıldıysa snapshot zaten kasayı içerir; ikinci kez eklenmez.
+  const closeTRY = snapshotIncludesCash ? snapshotTRY : snapshotTRY + kasaPrev;
+  const snapshotHoldingsTRY = snapshotIncludesCash ? snapshotTRY - kasaPrev : snapshotTRY;
   // Snapshot satılmış varlığı hâlâ taşıyorsa bugünkü adet kapanışı eksik kalır; iç satış farkı gap'e yazılmaz.
-  const qtyGapTRY = kasa ? Math.max(0, snapshotTRY - prevSumTRY) : 0;
+  const qtyGapTRY = kasa ? Math.max(0, snapshotHoldingsTRY - prevSumTRY) : 0;
   nowTRY += kasaNow;
   prevSumTRY += kasaPrev + qtyGapTRY;
   return { rows, fxEUR: fxTRY + (kasa?.fxEUR || 0), flowEUR, gapEUR: (prevSumTRY - closeTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - closeTRY / prev.eur };

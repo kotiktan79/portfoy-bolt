@@ -24,8 +24,9 @@ vi.mock('recharts', () => ({
   LineChart: ({ data, children }: { data: unknown; children: ReactNode }) => <div><output data-testid="chart-points">{JSON.stringify(data)}</output>{children}</div>,
   Line: () => null, CartesianGrid: () => null, XAxis: () => null, YAxis: () => null, Tooltip: () => null,
 }));
-vi.mock('../../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn(), loadDailyKasaBasis: vi.fn().mockResolvedValue(null) }));
+vi.mock('../../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.fn(), loadDailyKasaBasis: vi.fn() }));
 vi.mock('../../services/eurPnlService', () => ({ getDailyBreakdownFlowEUR: vi.fn(), getLiveEurGain: vi.fn() }));
+import { loadDailyKasaBasis } from '../../services/dailyNetChangeService';
 const report = { report_date: '2028-01-10', pnl_eur_day: -372.87, pnl_eur_mtd: 1234.56, wealth_eur: 100000 } as DailyReport;
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 function today() { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2028-01-11T10:00:00Z')); }
@@ -45,17 +46,18 @@ describe('Ana sayfa eski / yeni rakam eşitliği', () => {
     const holdings = [{ ...salaryHoldings[0], quantity: 86749, current_price: 50 }];
     const basis: Awaited<ReturnType<typeof loadDailyChangeBasis>> = mode === 'resmi'
       ? { report: { report_date: '2028-01-11', pnl_eur_day: -372.87, wealth_eur: 100000 }, snap: null, prevPrices: null }
-      : { report: null, snap: { v: 5000000, d: '2028-01-10', at: '2028-01-10T18:00:00Z', eurRate: 50 }, prevPrices: [] };
+      : { report: null, snap: { v: 86749 * 50, d: '2028-01-10', at: '2028-01-10T18:00:00Z', eurRate: 50 }, prevPrices: [] };
     vi.mocked(loadDailyChangeBasis).mockResolvedValue(basis);
     vi.mocked(getDailyBreakdownFlowEUR).mockResolvedValue(-12502);
+    vi.mocked(loadDailyKasaBasis).mockResolvedValue({ nowTRY: 0, prevTRY: 0, flowTRY: -12502 * 50, fxEUR: 0, prev: [], now: [], missing: [] });
     render(<><div data-testid="old-daily"><DailyNetChangeCard holdings={holdings} /></div><div data-testid="new-daily"><DailyNetChangeCard holdings={holdings} variant="home" /></div></>);
     const old = within(screen.getByTestId('old-daily')), next = within(screen.getByTestId('new-daily'));
     await old.findByLabelText('Piyasa kâr/zararı tutarı');
     await next.findByLabelText('Piyasa kâr/zararı tutarı');
     for (const label of ['Piyasa kâr/zararı tutarı', 'Para giriş/çıkışı tutarı']) expect(next.getByLabelText(label).textContent).toBe(old.getByLabelText(label).textContent);
     if (mode === 'tahmini') {
-      expect(next.getByLabelText('Piyasa kâr/zararı tutarı')).toHaveTextContent('−€749');
       expect(next.getByLabelText('Para giriş/çıkışı tutarı')).toHaveTextContent('−€12.502');
+      expect(next.getByText(/Toplam değişim/)).toHaveTextContent('€0,00');
       expect(next.getByText(/Tahmini/)).toBeInTheDocument();
     } else {
       expect(next.getByLabelText('Piyasa kâr/zararı tutarı')).toHaveTextContent('−€373');

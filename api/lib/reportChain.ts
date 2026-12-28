@@ -1,4 +1,6 @@
 // 2026-11-25: motor dünkü serveti snapshot TL / o günün EURO fiyatından yeniden hesaplıyor.
+// 2026-11-30+: snapshot ve daily_reports.wealth_eur kasayı içerir; zincir aynı wealth_eur farkını kullanır.
+// İç kasa hareketi (alım/satım/transfer) motor gün kârında akış değildir; zincir motor akışını korur.
 // daily_reports'ta düzeltilen (backfill) gün bu yüzden ertesi rapora geçmiyordu: 25 Kasım
 // raporu 24 Kasım'ı düzeltilmiş €147.983 yerine eski kurla €147.661 aldı, ayı da eski −€1.936
 // üstüne ekledi. Panel rakamları daily_reports'tan geldiği için gün ve ay önceki satırdan zincirlenir.

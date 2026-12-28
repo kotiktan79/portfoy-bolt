@@ -1,8 +1,15 @@
-// Günlük net değişim serveti = holdings snapshot/canlı değer + cash_balances.
-// daily_reports.wealth_eur ve portfolio_snapshots.total_value kasa HARİÇTİR (maaş cetveli).
-// Kart karşılaştırması elma-elma olsun diye kasa, kapanış anına geri sarılır.
+// Günlük kapanış serveti = holdings + cash_balances (2026-11-30'dan itibaren snapshot/rapor).
+// Kart: dünkü kapanış zaten kasayı içerir; bugünün canlı toplamına güncel kasa eklenir, kapanışa ikinci kez eklenmez.
+// Satış kasaya yazılmış ama holding adedi henüz düşmemişse hasılat çift sayılmaz.
 // EURO/USD holding kasası ile EUR/USD cash_balances ayrıdır; ikisi toplanır, biri diğerinin yerine geçmez.
-import { ledgerFromTransactions, type CashTxLike } from './cashLedger';
+import { ledgerFromTransactions, type CashTxLike } from './cashLedger.js';
+
+/** Bu günden itibaren portfolio_snapshots / daily_reports kasayı içerir (geçmiş satırlar ayrıca doldurulur). */
+export const CASH_IN_DAILY_CLOSE_FROM = '2026-11-30';
+
+export function snapshotIncludesCash(date: string | null | undefined): boolean {
+  return Boolean(date && date >= CASH_IN_DAILY_CLOSE_FROM);
+}
 
 export interface CashBal { currency: string; balance: number }
 export interface CashTx extends CashTxLike {
@@ -116,6 +123,104 @@ export interface KasaDailyWealth {
  * qtyGapTRY = snapshot holdings − bugünkü adetlerle kapanış fiyatı.
  * Satış kasaya yazılmış ama snapshot hâlâ hisseyi taşıyorsa kapanış kasasından o hasılat düşülür; çift sayım olmaz.
  */
+export interface SnapshotHolding {
+  id: string | number;
+  quantity?: number | string | null;
+  current_price?: number | string | null;
+  purchase_price?: number | string | null;
+  currency?: string | null;
+  updated_at?: string | null;
+}
+
+export interface SnapshotTrade {
+  holding_id?: string | number | null;
+  transaction_type?: string | null;
+  quantity?: number | string | null;
+  total_amount?: number | string | null;
+  transaction_date?: string | null;
+  created_at?: string | null;
+}
+
+const tradeTime = (tx: { transaction_date?: string | null; created_at?: string | null }) =>
+  Date.parse(String(tx.transaction_date || tx.created_at || ''));
+
+/**
+ * Satış/alış kasaya işlenmiş ama holding satırı henüz yazılmamışsa örtüşen TL.
+ * Pozitif: satılan adet hâlâ holdings'te, hasılat da kasada.
+ * Negatif: kasa alım için düşmüş, adet henüz artmamış.
+ */
+export function unsyncedTradeOverlapTRY(opts: {
+  holdings: SnapshotHolding[];
+  trades: SnapshotTrade[];
+  cashTxs: CashTx[];
+  rates: TryRates;
+}): number {
+  const holdingById = new Map(opts.holdings.map(h => [String(h.id), h]));
+  let overlap = 0;
+  const seen = new Set<string>();
+  const mark = (id: string, t: number) => {
+    const k = `${id}|${Math.round(t / 1000)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  };
+  for (const tx of opts.trades) {
+    if (tx.holding_id == null) continue;
+    const kind = String(tx.transaction_type || '').toLowerCase();
+    if (kind !== 'sell' && kind !== 'buy') continue;
+    const h = holdingById.get(String(tx.holding_id));
+    if (!h) continue;
+    const t = tradeTime(tx);
+    const updated = Date.parse(String(h.updated_at || ''));
+    if (!Number.isFinite(t) || (Number.isFinite(updated) && updated >= t)) continue;
+    if (!mark(String(tx.holding_id), t)) continue;
+    const qty = Math.abs(Number(tx.quantity) || 0);
+    const px = Number(h.current_price) || Number(h.purchase_price) || 0;
+    const ccy = String(h.currency || 'TRY').toUpperCase();
+    const rate = ccy === 'TRY' ? 1 : Number(opts.rates[ccy]);
+    if (!(qty > 0) || !(px > 0) || !Number.isFinite(rate) || !(rate > 0)) continue;
+    const value = qty * px * rate;
+    overlap += kind === 'sell' ? value : -value;
+  }
+  for (const tx of opts.cashTxs) {
+    const kind = kindOf(tx);
+    if (kind !== 'sell' && kind !== 'buy') continue;
+    if (tx.related_holding_id == null) continue;
+    const h = holdingById.get(String(tx.related_holding_id));
+    if (!h) continue;
+    const t = Date.parse(String(tx.created_at || ''));
+    const updated = Date.parse(String(h.updated_at || ''));
+    if (!Number.isFinite(t) || (Number.isFinite(updated) && updated >= t)) continue;
+    if (!mark(String(tx.related_holding_id), t)) continue;
+    const c = String(tx.currency || 'TRY').toUpperCase();
+    const rate = c === 'TRY' ? 1 : Number(opts.rates[c]);
+    if (!Number.isFinite(rate) || !(rate > 0)) continue;
+    const amt = Math.abs(Number(tx.amount) || 0) * rate;
+    overlap += kind === 'sell' ? amt : -amt;
+  }
+  return overlap;
+}
+
+/** Snapshot'a yazılacak kasa: bakiyeler − henüz holding'e yansımayan satış hasılatı. */
+export function cashIncludedInSnapshotTRY(opts: {
+  cash: CashBal[];
+  rates: TryRates;
+  holdings: SnapshotHolding[];
+  trades: SnapshotTrade[];
+  cashTxs: CashTx[];
+}): { cashTRY: number; overlapTRY: number; includedTRY: number; missing: string[] } {
+  const valued = cashValueTRY(opts.cash, opts.rates);
+  const overlapTRY = unsyncedTradeOverlapTRY({
+    holdings: opts.holdings, trades: opts.trades, cashTxs: opts.cashTxs, rates: opts.rates,
+  });
+  return {
+    cashTRY: valued.tryValue,
+    overlapTRY,
+    includedTRY: valued.tryValue - overlapTRY,
+    missing: valued.missing,
+  };
+}
+
 export function buildKasaDailyWealth(opts: {
   current: CashBal[];
   txs: CashTx[];
@@ -126,10 +231,14 @@ export function buildKasaDailyWealth(opts: {
   ratesPrev: TryRates;
   eurNow: number;
   eurPrev: number;
+  /** true: snapshot.total_value kasayı zaten içerir; örtüşme holding tarafındaki boşluktan ölçülür. */
+  snapshotIncludesCash?: boolean;
 }): KasaDailyWealth {
   const now = mergeCash(opts.current);
   const prevRaw = cashAtClose(now, opts.txs, opts.snapshotAt);
-  const qtyGapTRY = opts.snapshotTRY - opts.holdingsCloseTRY;
+  const prevCashTRY = cashValueTRY(prevRaw, opts.ratesPrev).tryValue;
+  const snapshotHoldingsTRY = opts.snapshotIncludesCash ? opts.snapshotTRY - prevCashTRY : opts.snapshotTRY;
+  const qtyGapTRY = snapshotHoldingsTRY - opts.holdingsCloseTRY;
   let overlapTRY = 0;
   if (qtyGapTRY > 1) {
     const t0 = Date.parse(opts.snapshotAt);

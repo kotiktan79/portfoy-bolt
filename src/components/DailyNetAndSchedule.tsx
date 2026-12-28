@@ -7,6 +7,7 @@ import { dayInTZ } from '../lib/eurPnl';
 import { loadDailyChangeBasis, loadDailyKasaBasis } from '../services/dailyNetChangeService';
 import { dailyNetChange, officialDailyChange, dailyChangeDisplay } from '../lib/dailyNetChange';
 import { dailyBreakdown, topWithOthers, closePricesAt, holdingsAtCloseTRY } from '../lib/dailyBreakdown';
+import { snapshotIncludesCash } from '../lib/kasaDailyWealth';
 import { investmentSchedule, ScheduleBuy } from '../lib/investmentSchedule';
 import { INVESTMENT_SCHEDULE } from '../config';
 
@@ -22,16 +23,26 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
     const m = computePortfolioMetrics(holdings);
     const { snap, report } = basis;
     const official = officialDailyChange(report);
-    const kasa = snap?.eurRate ? await loadDailyKasaBasis(holdings, { ...snap, eurRate: snap.eurRate }, basis.prevPrices).catch(() => null) : null;
+    const cashInClose = snapshotIncludesCash(snap?.d);
+    let kasa: Awaited<ReturnType<typeof loadDailyKasaBasis>> = null;
+    if (snap?.eurRate) {
+      try {
+        kasa = await loadDailyKasaBasis(holdings, { ...snap, eurRate: snap.eurRate }, basis.prevPrices);
+      } catch {
+        if (cashInClose) throw new Error('Kasa bakiyesi okunamadı.');
+      }
+      if (cashInClose && !kasa) throw new Error('Kasa bakiyesi okunamadı.');
+    }
     const nowTRY = m.totalValueTRY + (kasa?.nowTRY || 0);
-    const prevTRY = snap ? snap.v + (kasa?.prevTRY || 0) : 0;
+    // Kapanış kasayı içeriyorsa dünkü toplama kasa ikinci kez eklenmez.
+    const prevTRY = snap ? (cashInClose ? snap.v : snap.v + (kasa?.prevTRY || 0)) : 0;
     const r = report?.report_date === today ? official
       : (snap?.eurRate ? dailyNetChange(nowTRY, prevTRY, m.fxRates.eur, snap.d, snap.eurRate) : null) ?? official;
     if (!r) throw new Error('Günlük değişim okunamadı.');
     const closePx = snap && basis.prevPrices ? closePricesAt(basis.prevPrices, snap.at) : {};
     const holdingsClose = snap?.eurRate ? holdingsAtCloseTRY(holdings, closePx, snap.eurRate) : null;
     const flowEUR = kasa ? kasa.flowTRY / m.fxRates.eur : (snap ? await getDailyBreakdownFlowEUR(holdings, snap.at).catch(() => null) : null);
-    const b = snap?.eurRate && basis.prevPrices ? dailyBreakdown(holdings, closePx, snap.v, snap.eurRate, flowEUR ?? 0, kasa && holdingsClose != null ? { nowTRY: kasa.nowTRY, prevTRY: kasa.prevTRY, fxEUR: kasa.fxEUR } : null) : null;
+    const b = snap?.eurRate && basis.prevPrices ? dailyBreakdown(holdings, closePx, snap.v, snap.eurRate, flowEUR ?? 0, kasa && holdingsClose != null ? { nowTRY: kasa.nowTRY, prevTRY: kasa.prevTRY, fxEUR: kasa.fxEUR } : null, cashInClose) : null;
     return { r, official, b, report, today };
   });
   const { r, official, b, report, today } = resource.data ?? {};

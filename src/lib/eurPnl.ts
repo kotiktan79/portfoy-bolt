@@ -1,24 +1,22 @@
 import type { InflationDecisions } from './inflationDecision.js';
 import { computeDailyMovers, type DailyMover } from './dailyMovers.js';
 import { fxBasisCurrency, splitPriceAndFx } from './fxBasis.js';
+import { cashAtClose, cashValueTRY, kasaFxEUR, snapshotIncludesCash, type CashBal, type CashTx, type TryRates } from './kasaDailyWealth.js';
 // EURO BAZLI KÂR — TEK CETVEL (2026-09-19, standart araştırması + kullanıcı kararı)
 //
 // Dayanak: GIPS 2020 (dönem kârı = servet farkı − dış akış; tek raporlama para birimi),
 // IAS 21 para 9 (fonksiyonel para = harcamaların yapıldığı para → kullanıcı EUR harcıyor),
 // IAS 29 (TL hiperenflasyonist, nominal TL kâr geçersiz), Conceptual Framework 8.7
-// (enflasyonu aşan kısım kârdır). Kullanıcı kararı 2026-09-19: tek EUR cetveli; kasa
-// (cash_balances) portföy DIŞINDA. Enflasyon varsayılanı %3/yıl, sahip ayardan değiştirir.
+// (enflasyonu aşan kısım kârdır). Kullanıcı kararı 2026-09-19: tek EUR cetveli.
+// 2026-11-30'dan itibaren kasa (cash_balances) günlük kapanış servetine dahildir.
+// Enflasyon varsayılanı %3/yıl, sahip ayardan değiştirir.
 //
 //   g_t (EUR) = V_t/e_t − V_{t−1}/e_{t−1} − F_t/e_t
 //   V = snapshot total_value (TL). e = o günün snapshot anındaki EURO fiyatı
 //   (price_history, created_at + 10 dk). Yoksa exchange_rates_daily.
-//   F_t = o gün portföye giren/çıkan para (TL) = Δmaliyet − kurDrift − realize
-//     · Δmaliyet: total_investment farkı (alım maliyeti girer, satışta lot maliyeti çıkar)
-//     · kurDrift: döviz cinsi pozisyonların maliyeti her gün o günkü kurla TL'ye çevrildiği
-//       için kur oynayınca sıfır para girişinde sahte Δmaliyet doğar → çıkarılır
-//       (5 bağımsız denetçinin ortak bulgusu, 2026-09-19)
-//     · realize: satışta hasılat = lot maliyeti + realize kâr; hasılat portföyde kalır,
-//       yani gerçek çıkış = Δmaliyet + realize değil → realize geri eklenir
+//   2026-11-30 öncesi V kasayı içermez; F_t = Δmaliyet − kurDrift − realize − kasa payout.
+//   2026-11-30 ve sonrası V = holdings + cash_balances. Alım/satım/transfer iç harekettir;
+//   F_t yalnız gerçek yatırma − çekmedir. Kasaya düşen temettü servette kalır, akış değildir.
 //   Aylık kâr G = Σ g_t (para girişi/çıkışı ve veri düzeltmesi kâr DEĞİLDİR).
 //   Enflasyon payı (kullanıcı kararı 2026-10-30): her ay PEŞİN düşülmez. Ay ay birikir
 //   (M = W_baş × ((1+π)^(1/12) − 1)) ve YIL SONUNDA (Aralık satırında) bir kez düşülür.
@@ -130,13 +128,16 @@ export function fxDriftTRY(
 
 export function eurGainBetween(
   a: SnapPoint, b: SnapPoint, eur: RateSeries,
-  opts: { realizedTRY?: number; fxDriftTRY?: number; payoutTRY?: number } = {},
+  opts: { realizedTRY?: number; fxDriftTRY?: number; payoutTRY?: number; externalFlowTRY?: number } = {},
 ): number {
   const ea = eur.rateAt(a.date), eb = eur.rateAt(b.date);
   const wealth = b.totalValue / eb - a.totalValue / ea;
+  // externalFlowTRY: kasa kapanışa dahilken yalnız yatırma − çekme. İç alım/satım akış değildir.
   // payoutTRY (2026-09-27): temettü/kupon portföyden ÇIKTIYSA (kasaya geçtiyse) bu bir akıştır, zarar değil.
   // Ödeme günü hissenin fiyatı düşer → servet azalır; aynı tutar akıştan düşülünce kâr etkisi 0 olur.
-  const flowTRY = (b.totalInvestment - a.totalInvestment) - (opts.fxDriftTRY || 0) - (opts.realizedTRY || 0) - (opts.payoutTRY || 0);
+  const flowTRY = opts.externalFlowTRY != null
+    ? opts.externalFlowTRY
+    : (b.totalInvestment - a.totalInvestment) - (opts.fxDriftTRY || 0) - (opts.realizedTRY || 0) - (opts.payoutTRY || 0);
   return wealth - flowTRY / eb;
 }
 
@@ -515,6 +516,9 @@ export interface EurModelInput {
   /** price_history, TÜM pozisyonlar (holding_id ile). Veri düzeltmesi günlerinde kâr fiyat hareketinden ölçülür.
    *  Yoksa (eski çağıranlar/testler) o gün eski formülle kalır ve health.corrections'ta method:'fallback' görünür. */
   holdingPrices?: Array<{ holding_id: string | number | null; price: number | string; recorded_at: string }> | null;
+  /** Verilirse 2026-11-30+ kapanışlar kasa dahil kabul edilir; kâr yalnız dış yatırma/çekmeyi düşer. */
+  cashBalances?: CashBal[] | null;
+  cashTransactions?: CashTx[] | null;
 }
 
 // VERİ DÜZELTMESİ KÂR/ZARAR DEĞİLDİR (kullanıcı kuralı; 2026-10-30 olayı)
@@ -693,7 +697,55 @@ export function buildEurModel(inp: EurModelInput): EurModel {
     payoutByDay.set(k, (payoutByDay.get(k) || 0) + tl);
   }
 
+  const cashAware = Array.isArray(inp.cashBalances);
+  const cashTxs = inp.cashTransactions || [];
+  const cashNow = inp.cashBalances || [];
+  const ratesOn = (d: string): TryRates => {
+    const out: TryRates = { TRY: 1, USD: usd.rateAt(d), EUR: eur.rateAt(d) };
+    for (const [c, ser] of otherSeries) {
+      const r = ser.rateAt(d);
+      if (Number.isFinite(r) && r > 0) out[c] = r;
+    }
+    return out;
+  };
+  const cashTRYAt = (snap: SnapPoint): number => {
+    if (!cashAware) return 0;
+    const at = snap.createdAt || `${snap.date}T18:00:00Z`;
+    return cashValueTRY(cashAtClose(cashNow, cashTxs, at), ratesOn(snap.date)).tryValue;
+  };
+  const externalFlowTRYBetween = (prev: SnapPoint, cur: SnapPoint): number => {
+    const t0 = Date.parse(prev.createdAt || `${prev.date}T18:00:00Z`);
+    const t1 = Date.parse(cur.createdAt || `${cur.date}T18:00:00Z`);
+    let flow = 0;
+    for (const tx of cashTxs) {
+      const t = Date.parse(String(tx.created_at || ''));
+      if (!Number.isFinite(t) || !Number.isFinite(t0) || !Number.isFinite(t1) || t <= t0 || t > t1) continue;
+      const kind = String(tx.transaction_type || tx.type || '').toLowerCase();
+      if (kind !== 'deposit' && kind !== 'withdrawal' && kind !== 'withdraw') continue;
+      const day = eventDay(String(tx.created_at || ''));
+      const tl = toTRY(Math.abs(Number(tx.amount) || 0), String(tx.currency || 'TRY').toUpperCase(), day || cur.date);
+      flow += kind === 'deposit' ? tl : -tl;
+    }
+    return flow;
+  };
+
+  // Kasaya giden temettü, kasa kapanışa dahilken servette kalır — akış olarak düşülmez.
+  if (cashAware) {
+    for (const d of [...payoutByDay.keys()]) {
+      if (snapshotIncludesCash(d)) payoutByDay.delete(d);
+    }
+  }
+
   const dailyRaw = dailyEurGains(snaps, eur, realizedByDay, driftByDay, payoutByDay);
+  if (cashAware) {
+    for (let i = 1; i < dailyRaw.length; i++) {
+      if (!snapshotIncludesCash(snaps[i].date)) continue;
+      let flowTRY = externalFlowTRYBetween(snaps[i - 1], snaps[i]);
+      // İlk kasa-dahil gün: önceki kapanış holdings-only ise kasayı ölçüye giriş say, kâr yazma.
+      if (!snapshotIncludesCash(snaps[i - 1].date)) flowTRY += cashTRYAt(snaps[i - 1]);
+      dailyRaw[i].gainEUR = eurGainBetween(snaps[i - 1], snaps[i], eur, { externalFlowTRY: flowTRY });
+    }
+  }
 
   // ---- VERİ DÜZELTMESİ NÖTRLEME (bkz. CORRECTION_MIN_EUR açıklaması) ----
   const priceRate = (ccy: string, d: string): number | null => {
@@ -762,13 +814,29 @@ export function buildEurModel(inp: EurModelInput): EurModel {
       g += q0 * (b * r1 / e1 - a * r0 / e0);
     }
     // bugünkü (düzeltme sonrası) adetlerle kurulan değer snapshot'ı tutmalı; tutmuyorsa eksik/silinmiş pozisyon var
-    if (!(cur.totalValue > 0) || Math.abs(vCur - cur.totalValue) > CORRECTION_RECON_TOL * cur.totalValue) return null;
+    const cashTRY = cashAware && snapshotIncludesCash(cur.date) ? cashTRYAt(cur) : 0;
+    if (!(cur.totalValue > 0) || Math.abs(vCur + cashTRY - cur.totalValue) > CORRECTION_RECON_TOL * cur.totalValue) return null;
     return g;
   };
   for (let i = 1; i < dailyRaw.length; i++) {
     const d = dailyRaw[i], e1 = eur.rateAt(d.date);
+    const cashDay = cashAware && snapshotIncludesCash(d.date);
     const flowEUR = (d.wealthEUR - dailyRaw[i - 1].wealthEUR) - d.gainEUR;   // = açıklanamayan akış (alım/satım ≈ 0)
     const payoutEUR = (payoutByDay.get(d.date) || 0) / e1;
+    if (cashDay) {
+      const pg = priceGainEUR(snaps[i - 1], snaps[i]);
+      const prevAt = snaps[i - 1].createdAt || `${snaps[i - 1].date}T18:00:00Z`;
+      const cashFx = kasaFxEUR(
+        cashAtClose(cashNow, cashTxs, prevAt),
+        ratesOn(snaps[i].date), ratesOn(snaps[i - 1].date),
+        e1, eur.rateAt(snaps[i - 1].date),
+      );
+      if (pg != null && Math.abs(d.gainEUR - (pg + cashFx)) >= CORRECTION_MIN_EUR) {
+        corrections.push({ date: d.date, flowEUR: d.gainEUR - (pg + cashFx), method: 'prices' });
+        d.gainEUR = pg + cashFx;
+      }
+      continue;
+    }
     const unexplained = flowEUR + payoutEUR;                                   // payout gerçek akıştır, düzeltme değil
     if (!(Math.abs(unexplained) >= CORRECTION_MIN_EUR)) continue;
     const pg = priceGainEUR(snaps[i - 1], snaps[i]);
@@ -859,6 +927,10 @@ export interface LiveGainInput {
   /** son snapshot GÜNÜNDEN sonra portföyden çıkan temettü/kupon (TL) — yoksa ödeme günü anlık ekranda ZARAR görünür */
   payoutTodayTRY?: number;
   closePrices?: Map<string, number> | null;   // son snapshot günündeki fiyatlar (price_history) — kırılım için
+  /** Güncel cash_balances TL karşılığı. Son kapanış kasa içeriyorsa canlı servete eklenir. */
+  cashTRY?: number | null;
+  /** Son snapshot'tan beri yatırma − çekme (TL). Kasa dahil kapanışta iç alım/satım burada yoktur. */
+  externalFlowTRY?: number | null;
 }
 /** Günlük hareketin kırılımı: hangi varlık ne kattı + kur payı (2026-09-24: "neden eksi?" ekranda cevaplansın). */
 export interface LiveGainPart { symbol: string; eurDelta: number; pricePct: number }
@@ -898,6 +970,11 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
     const q = Number(h.quantity) || 0, cp = Number(h.current_price) || Number(h.purchase_price) || 0, pp = Number(h.purchase_price) || 0;
     V += q * cp * f; I += q * pp * f;
   }
+  const cashLive = snapshotIncludesCash(last.date) && inp.cashTRY != null && Number.isFinite(inp.cashTRY);
+  if (cashLive) {
+    V += Number(inp.cashTRY);
+    I += Number(inp.cashTRY);
+  }
   const lastDaily = model.daily[model.daily.length - 1];
   // eurLast / usdLast = son snapshot'ın kendi kuru (price_history EURO/USD, yoksa günlük seri). Canlı EUR kuru değil.
   const eurLast = lastDaily?.eurRate || inp.eurNow, usdLast = lastDaily?.usdRate || inp.usdNow;
@@ -917,14 +994,16 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
     if (now === null || then === null) return d;               // kuru bilinmeyen birim: drift 0 + unknownCcy'de görünür
     return d + c.costNative * (now - then);
   }, 0);
-  const flowTRY = (I - last.totalInvestment) - drift - (inp.realizedTodayTRY || 0) - (inp.payoutTodayTRY || 0);
+  const flowTRY = cashLive
+    ? (Number(inp.externalFlowTRY) || 0)
+    : (I - last.totalInvestment) - drift - (inp.realizedTodayTRY || 0) - (inp.payoutTodayTRY || 0);
   let gainEUR = V / inp.eurNow - last.totalValue / eurLast - flowTRY / inp.eurNow;
   // VERİ DÜZELTMESİ (motorla aynı kural, bkz. CORRECTION_MIN_EUR): son kapanıştan beri işlem kaydı olmadan maliyet/adet
   // değiştiyse açıklanamayan akış büyür. O zaman kâr toplamlardan değil fiyatlardan ölçülür: Σ adet × (fiyat_now×kur/€_now −
   // kapanış×kur/€_kapanış). Kapanış fiyatı olmayan (bugün açılmış) pozisyon 0 katkı verir.
-  const unexplainedEUR = (flowTRY + (inp.payoutTodayTRY || 0)) / inp.eurNow;
+  const unexplainedEUR = cashLive ? 0 : (flowTRY + (inp.payoutTodayTRY || 0)) / inp.eurNow;
   let correctionEUR: number | undefined;
-  if (Math.abs(unexplainedEUR) >= CORRECTION_MIN_EUR && inp.closePrices && inp.closePrices.size) {
+  if (!cashLive && Math.abs(unexplainedEUR) >= CORRECTION_MIN_EUR && inp.closePrices && inp.closePrices.size) {
     let pg = 0;
     for (const h of inp.holdings) {
       const q = Number(h.quantity) || 0; if (!q) continue;
@@ -936,7 +1015,7 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
       const cp = Number(h.current_price) || Number(h.purchase_price) || 0;
       pg += q * (cp * fNow / inp.eurNow - p0 * fThen / eurLast);
     }
-    gainEUR = pg + (inp.payoutTodayTRY || 0) / inp.eurNow;
+    gainEUR = pg + (cashLive ? 0 : (inp.payoutTodayTRY || 0) / inp.eurNow);
     correctionEUR = unexplainedEUR;
   }
   const out: LiveGain = {

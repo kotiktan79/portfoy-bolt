@@ -116,8 +116,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const q = Number(h.quantity) || 0;
       return p * q * fxRate(h.currency || 'TRY');
     };
-    const totalValue = holdings.reduce((sum: number, h: any) => sum + tryValue(h, 'current_price'), 0);
-    const totalInvestment = holdings.reduce((sum: number, h: any) => sum + tryValue(h, 'purchase_price'), 0);
+    const holdingsValue = holdings.reduce((sum: number, h: any) => sum + tryValue(h, 'current_price'), 0);
+    const holdingsInvestment = holdings.reduce((sum: number, h: any) => sum + tryValue(h, 'purchase_price'), 0);
+    const { data: cashRows } = await supabase.from('cash_balances').select('currency,balance');
+    const cashTRY = (cashRows || []).reduce((sum: number, r: { currency?: string | null; balance?: number | null }) => {
+      const bal = Number(r.balance) || 0;
+      if (!bal) return sum;
+      return sum + bal * fxRate(String(r.currency || 'TRY'));
+    }, 0);
+    const totalValue = holdingsValue + cashTRY;
+    const totalInvestment = holdingsInvestment + cashTRY;
     const totalPnl = totalValue - totalInvestment;
     const totalPnlPct = totalInvestment > 0 ? (totalPnl / totalInvestment) * 100 : 0;
 
