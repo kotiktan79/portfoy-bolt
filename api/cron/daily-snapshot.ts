@@ -70,6 +70,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // eşitle (fiyat güncelleme + snapshot'tan ÖNCE, ki değerler doğru hesaplansın).
     await syncBinanceHoldings(supabase, log);
 
+    // Fiyat yazımı updated_at'i tazeler; satış örtüşmesi adet senkronuna bakmalı.
+    const { data: holdingsForSync } = await supabase.from('holdings').select('id,updated_at');
+    const overlapUpdatedAt = new Map<string, string | null>(
+      (holdingsForSync || holdings).map((h: { id: string | number; updated_at?: string | null }) => [String(h.id), h.updated_at ?? null]),
+    );
+
     // 2. Her holding için güncel fiyat çek ve güncelle
     const priceUpdates = await updateAllPrices(supabase, holdings, log);
     log.push(`${priceUpdates.updated} fiyat güncellendi, ${priceUpdates.failed} başarısız`);
@@ -216,12 +222,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select('holding_id,transaction_type,quantity,total_amount,transaction_date,created_at')
           .order('transaction_date', { ascending: true }).order('id', { ascending: true })),
       ]);
+      const holdingsForOverlap = (allHoldings as SnapshotHolding[]).map(h => ({
+        ...h,
+        updated_at: overlapUpdatedAt.has(String(h.id)) ? overlapUpdatedAt.get(String(h.id)) : h.updated_at,
+      }));
       const included = cashIncludedInSnapshotTRY({
         cash: cashRows,
         rates: cashRates,
-        holdings: allHoldings as SnapshotHolding[],
+        holdings: holdingsForOverlap,
         trades,
         cashTxs,
+        asOf: new Date().toISOString(),
       });
       if (included.missing.length) {
         log.push(`Kasa kuru yok (${included.missing.join(',')}) — snapshot YAZILMADI`);

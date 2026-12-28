@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyBreakdown, holdingsAtCloseTRY } from './dailyBreakdown';
-import { buildKasaDailyWealth, cashAtClose, cashIncludedInSnapshotTRY, externalCashFlowTRY } from './kasaDailyWealth';
+import { buildKasaDailyWealth, cashAtClose, cashIncludedInSnapshotTRY, externalCashFlowTRY, unsyncedTradeOverlapTRY } from './kasaDailyWealth';
 import type { Holding } from './supabase';
 
 const H = (id: string, symbol: string, currency: string, asset_type: string, quantity: number, current_price: number) =>
@@ -129,6 +129,112 @@ describe('snapshot kasa dahil kapanış', () => {
     expect(holdingsTRY + r.includedTRY).toBeCloseTo(322 * 359 + 213.87 * 55, 4);
   });
 
+  it('US900123CJ75 kapalı satış transaction_date updated_at’ten 6 saat sonra olsa da örtüşme ve kasa 0 kalır', () => {
+    const holdings = [{
+      id: 'bond', quantity: 0, current_price: 46940.5, purchase_price: 37500, currency: 'TRY',
+      updated_at: '2026-09-27T23:55:10Z',
+    }];
+    const trades = [{
+      holding_id: 'bond', transaction_type: 'sell', quantity: 2, total_amount: 93881,
+      transaction_date: '2026-09-28T06:00:00Z', created_at: '2026-09-28T06:05:00Z',
+    }];
+    const cashTxs = [{
+      created_at: '2026-09-28T06:05:00Z', currency: 'TRY', transaction_type: 'sell',
+      amount: 93881, related_holding_id: 'bond',
+    }];
+    const asOf = '2026-12-28T18:00:00Z';
+    expect(unsyncedTradeOverlapTRY({ holdings, trades, cashTxs, rates, asOf })).toBe(0);
+    const r = cashIncludedInSnapshotTRY({
+      cash: [{ currency: 'TRY', balance: 0 }, { currency: 'EUR', balance: 0 }],
+      rates, holdings, trades, cashTxs, asOf,
+    });
+    expect(r.overlapTRY).toBe(0);
+    expect(r.includedTRY).toBe(0);
+    expect(r.cashTRY).toBe(0);
+  });
+
+  it('kasa 0 iken geçmiş satış includedTRY değerini eksiye çekmez', () => {
+    const r = cashIncludedInSnapshotTRY({
+      cash: [{ currency: 'TRY', balance: 0 }],
+      rates,
+      holdings: [{
+        id: 'bond', quantity: 0, current_price: 46940.5, currency: 'TRY',
+        updated_at: '2026-09-27T23:55:10Z',
+      }],
+      trades: [{
+        holding_id: 'bond', transaction_type: 'sell', quantity: 2,
+        transaction_date: '2026-09-28T06:00:00Z', created_at: '2026-09-28T06:05:00Z',
+      }],
+      cashTxs: [{
+        created_at: '2026-09-28T06:05:00Z', currency: 'TRY', transaction_type: 'sell',
+        amount: 93881, related_holding_id: 'bond',
+      }],
+      asOf: '2026-12-28T18:00:00Z',
+    });
+    expect(r.includedTRY).toBeGreaterThanOrEqual(0);
+    expect(r.includedTRY).toBe(0);
+
+    const stillOpen = cashIncludedInSnapshotTRY({
+      cash: [{ currency: 'TRY', balance: 0 }],
+      rates,
+      holdings: [{
+        id: 'a', quantity: 322, current_price: 359, currency: 'TRY',
+        updated_at: '2026-09-27T23:55:10Z',
+      }],
+      trades: [{
+        holding_id: 'a', transaction_type: 'sell', quantity: 322,
+        transaction_date: '2026-09-28T06:00:00Z', created_at: '2026-09-28T06:05:00Z',
+      }],
+      cashTxs: [{
+        created_at: '2026-09-28T06:05:00Z', currency: 'TRY', transaction_type: 'sell',
+        amount: 115598, related_holding_id: 'a',
+      }],
+      asOf: '2026-12-28T18:00:00Z',
+    });
+    expect(stillOpen.overlapTRY).toBe(0);
+    expect(stillOpen.includedTRY).toBeGreaterThanOrEqual(0);
+    expect(stillOpen.includedTRY).toBe(0);
+  });
+
+  it('satış örtüşmesi eldeki adedi aşmaz ve created_at senkron kabul edilir', () => {
+    const overlap = unsyncedTradeOverlapTRY({
+      holdings: [{ id: 'a', quantity: 100, current_price: 359, currency: 'TRY', updated_at: '2026-12-23T10:00:00Z' }],
+      trades: [{
+        holding_id: 'a', transaction_type: 'sell', quantity: 322,
+        transaction_date: '2026-12-23T12:00:00Z', created_at: '2026-12-23T11:00:00Z',
+      }],
+      cashTxs: [],
+      rates,
+      asOf: '2026-12-23T18:00:00Z',
+    });
+    expect(overlap).toBeCloseTo(100 * 359, 4);
+
+    const syncedByCreatedAt = unsyncedTradeOverlapTRY({
+      holdings: [{ id: 'a', quantity: 322, current_price: 359, currency: 'TRY', updated_at: '2026-12-23T11:00:00Z' }],
+      trades: [{
+        holding_id: 'a', transaction_type: 'sell', quantity: 322,
+        transaction_date: '2026-12-23T12:00:00Z', created_at: '2026-12-23T10:30:00Z',
+      }],
+      cashTxs: [],
+      rates,
+      asOf: '2026-12-23T18:00:00Z',
+    });
+    expect(syncedByCreatedAt).toBe(0);
+  });
+
+  it('Dec 23 ASELS örtüşmesi açık adet ve kasadaki hasılatla durur', () => {
+    const r = cashIncludedInSnapshotTRY({
+      cash: [{ currency: 'TRY', balance: 115598 }, { currency: 'EUR', balance: 213.87 }],
+      rates,
+      holdings: [{ id: 'a', quantity: 322, current_price: 359, currency: 'TRY', updated_at: '2026-12-23T10:00:00Z' }],
+      trades: [{ holding_id: 'a', transaction_type: 'sell', quantity: 322, transaction_date: '2026-12-23T11:00:00Z' }],
+      cashTxs: [{ created_at: '2026-12-23T11:00:00Z', currency: 'TRY', transaction_type: 'sell', amount: 115598, related_holding_id: 'a' }],
+      asOf: '2026-12-23T18:00:00Z',
+    });
+    expect(r.overlapTRY).toBe(115598);
+    expect(r.includedTRY).toBeCloseTo(213.87 * 55, 4);
+  });
+
   it('kasa dahil snapshot ile canlı holdings+kasa, kasayı kasa→VWCE aktarınca sahte sıçrama üretmez', () => {
     const eur = 55;
     const cashCloseTRY = 115598 + 213.87 * eur;
@@ -153,5 +259,19 @@ describe('snapshot kasa dahil kapanış', () => {
     expect((nowTRY - prevTRY) / eur).toBeCloseTo(0, 6);
     const doubled = snapshotTRY + kasa.prevTRY;
     expect((nowTRY - doubled) / eur).toBeLessThan(-2000);
+  });
+
+  it('kapanış kasası 0 iken geçmiş satış örtüşmesi eksi kasa üretmez', () => {
+    const kasa = buildKasaDailyWealth({
+      current: [{ currency: 'TRY', balance: 0 }, { currency: 'EUR', balance: 0 }],
+      txs: [{ created_at: '2026-09-28T06:05:00Z', currency: 'TRY', transaction_type: 'sell', amount: 93881 }],
+      snapshotAt: '2026-12-28T18:00:00Z',
+      snapshotTRY: 200000, holdingsCloseTRY: 100000,
+      ratesNow: { EUR: 55 }, ratesPrev: { EUR: 55 }, eurNow: 55, eurPrev: 55,
+      snapshotIncludesCash: true,
+    });
+    expect(kasa.prevTRY).toBeGreaterThanOrEqual(0);
+    expect(kasa.prevTRY).toBe(0);
+    expect(kasa.prev.find(r => r.currency === 'TRY')?.balance || 0).toBeGreaterThanOrEqual(0);
   });
 });

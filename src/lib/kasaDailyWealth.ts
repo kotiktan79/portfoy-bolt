@@ -141,21 +141,77 @@ export interface SnapshotTrade {
   created_at?: string | null;
 }
 
-const tradeTime = (tx: { transaction_date?: string | null; created_at?: string | null }) =>
-  Date.parse(String(tx.transaction_date || tx.created_at || ''));
+/** Kapanış örtüşmesi yalnız bu penceredeki yazımlara bakılır; aylar önceki satış "bugün senkron değil" sayılmaz. */
+export const UNSYNCED_TRADE_WINDOW_MS = 36 * 60 * 60 * 1000;
+
+const holdingQty = (h: SnapshotHolding) => {
+  const q = Number(h.quantity);
+  return Number.isFinite(q) && q > 0 ? q : 0;
+};
+
+const holdingPx = (h: SnapshotHolding) => Number(h.current_price) || Number(h.purchase_price) || 0;
+
+const holdingRate = (h: SnapshotHolding, rates: TryRates) => {
+  const ccy = String(h.currency || 'TRY').toUpperCase();
+  return ccy === 'TRY' ? 1 : Number(rates[ccy]);
+};
+
+/** Deftere yazılma anı. `transaction_date` işlem günü olabilir; senkron `created_at` ile bakılır. */
+const tradeRecordedAt = (tx: { transaction_date?: string | null; created_at?: string | null }) =>
+  Date.parse(String(tx.created_at || tx.transaction_date || ''));
+
+function latestMs(values: Array<string | null | undefined>): number {
+  let max = NaN;
+  for (const v of values) {
+    const t = Date.parse(String(v || ''));
+    if (Number.isFinite(t) && (!Number.isFinite(max) || t > max)) max = t;
+  }
+  return max;
+}
+
+function inferAsOfMs(opts: {
+  asOf?: string | null;
+  holdings: SnapshotHolding[];
+  trades: SnapshotTrade[];
+  cashTxs: CashTx[];
+}): number {
+  if (opts.asOf) {
+    const t = Date.parse(opts.asOf);
+    if (Number.isFinite(t)) return t;
+  }
+  return latestMs([
+    ...opts.holdings.map(h => h.updated_at),
+    ...opts.trades.map(tx => tx.created_at || tx.transaction_date),
+    ...opts.cashTxs.map(tx => tx.created_at),
+  ]);
+}
+
+function inSnapshotWindow(t: number, asOfMs: number): boolean {
+  if (!Number.isFinite(t) || !Number.isFinite(asOfMs)) return false;
+  if (t > asOfMs) return false;
+  return asOfMs - t <= UNSYNCED_TRADE_WINDOW_MS;
+}
+
+function holdingSyncedAfter(h: SnapshotHolding, t: number): boolean {
+  const updated = Date.parse(String(h.updated_at || ''));
+  return Number.isFinite(updated) && updated >= t;
+}
 
 /**
  * Satış/alış kasaya işlenmiş ama holding satırı henüz yazılmamışsa örtüşen TL.
  * Pozitif: satılan adet hâlâ holdings'te, hasılat da kasada.
  * Negatif: kasa alım için düşmüş, adet henüz artmamış.
+ * Satış örtüşmesi yalnız açık pozisyonda olur ve eldeki adedi aşamaz.
  */
 export function unsyncedTradeOverlapTRY(opts: {
   holdings: SnapshotHolding[];
   trades: SnapshotTrade[];
   cashTxs: CashTx[];
   rates: TryRates;
+  asOf?: string | null;
 }): number {
   const holdingById = new Map(opts.holdings.map(h => [String(h.id), h]));
+  const asOfMs = inferAsOfMs(opts);
   let overlap = 0;
   const seen = new Set<string>();
   const mark = (id: string, t: number) => {
@@ -170,14 +226,15 @@ export function unsyncedTradeOverlapTRY(opts: {
     if (kind !== 'sell' && kind !== 'buy') continue;
     const h = holdingById.get(String(tx.holding_id));
     if (!h) continue;
-    const t = tradeTime(tx);
-    const updated = Date.parse(String(h.updated_at || ''));
-    if (!Number.isFinite(t) || (Number.isFinite(updated) && updated >= t)) continue;
+    const t = tradeRecordedAt(tx);
+    if (!inSnapshotWindow(t, asOfMs) || holdingSyncedAfter(h, t)) continue;
+    const openQty = holdingQty(h);
+    if (kind === 'sell' && !(openQty > 0)) continue;
     if (!mark(String(tx.holding_id), t)) continue;
-    const qty = Math.abs(Number(tx.quantity) || 0);
-    const px = Number(h.current_price) || Number(h.purchase_price) || 0;
-    const ccy = String(h.currency || 'TRY').toUpperCase();
-    const rate = ccy === 'TRY' ? 1 : Number(opts.rates[ccy]);
+    const tradeQty = Math.abs(Number(tx.quantity) || 0);
+    const qty = kind === 'sell' ? Math.min(tradeQty, openQty) : tradeQty;
+    const px = holdingPx(h);
+    const rate = holdingRate(h, opts.rates);
     if (!(qty > 0) || !(px > 0) || !Number.isFinite(rate) || !(rate > 0)) continue;
     const value = qty * px * rate;
     overlap += kind === 'sell' ? value : -value;
@@ -189,13 +246,21 @@ export function unsyncedTradeOverlapTRY(opts: {
     const h = holdingById.get(String(tx.related_holding_id));
     if (!h) continue;
     const t = Date.parse(String(tx.created_at || ''));
-    const updated = Date.parse(String(h.updated_at || ''));
-    if (!Number.isFinite(t) || (Number.isFinite(updated) && updated >= t)) continue;
+    if (!inSnapshotWindow(t, asOfMs) || holdingSyncedAfter(h, t)) continue;
+    const openQty = holdingQty(h);
+    if (kind === 'sell' && !(openQty > 0)) continue;
     if (!mark(String(tx.related_holding_id), t)) continue;
     const c = String(tx.currency || 'TRY').toUpperCase();
     const rate = c === 'TRY' ? 1 : Number(opts.rates[c]);
     if (!Number.isFinite(rate) || !(rate > 0)) continue;
-    const amt = Math.abs(Number(tx.amount) || 0) * rate;
+    let amt = Math.abs(Number(tx.amount) || 0) * rate;
+    if (kind === 'sell') {
+      const px = holdingPx(h);
+      const pxRate = holdingRate(h, opts.rates);
+      if (px > 0 && Number.isFinite(pxRate) && pxRate > 0) {
+        amt = Math.min(amt, openQty * px * pxRate);
+      }
+    }
     overlap += kind === 'sell' ? amt : -amt;
   }
   return overlap;
@@ -208,11 +273,14 @@ export function cashIncludedInSnapshotTRY(opts: {
   holdings: SnapshotHolding[];
   trades: SnapshotTrade[];
   cashTxs: CashTx[];
+  asOf?: string | null;
 }): { cashTRY: number; overlapTRY: number; includedTRY: number; missing: string[] } {
   const valued = cashValueTRY(opts.cash, opts.rates);
-  const overlapTRY = unsyncedTradeOverlapTRY({
-    holdings: opts.holdings, trades: opts.trades, cashTxs: opts.cashTxs, rates: opts.rates,
+  let overlapTRY = unsyncedTradeOverlapTRY({
+    holdings: opts.holdings, trades: opts.trades, cashTxs: opts.cashTxs, rates: opts.rates, asOf: opts.asOf,
   });
+  // Satış örtüşmesi kasadaki bakiyeden fazlasını düşemez; kasa 0 iken includedTRY eksi olmaz.
+  if (overlapTRY > 0) overlapTRY = Math.min(overlapTRY, Math.max(0, valued.tryValue));
   return {
     cashTRY: valued.tryValue,
     overlapTRY,
@@ -246,20 +314,20 @@ export function buildKasaDailyWealth(opts: {
     for (const tx of opts.txs) {
       if (kindOf(tx) !== 'sell') continue;
       const t = Date.parse(String(tx.created_at || ''));
-      if (!Number.isFinite(t) || !Number.isFinite(t0) || t > t0) continue;
+      if (!inSnapshotWindow(t, t0)) continue;
       if (String(tx.notes || '').startsWith('Çevirme [')) continue;
       const c = String(tx.currency || 'TRY').toUpperCase();
       const rate = c === 'TRY' ? 1 : Number(opts.ratesPrev[c]);
       if (!Number.isFinite(rate) || !(rate > 0)) continue;
       bookedSellTRY += Math.abs(Number(tx.amount) || 0) * rate;
     }
-    overlapTRY = Math.min(qtyGapTRY, bookedSellTRY);
+    const tryClose = prevRaw.find(r => r.currency === 'TRY')?.balance || 0;
+    overlapTRY = Math.min(qtyGapTRY, bookedSellTRY, Math.max(0, tryClose), Math.max(0, prevCashTRY));
   }
   const prevAdj = prevRaw.map(r => ({ ...r }));
   if (overlapTRY > 0) {
     const tryRow = prevAdj.find(r => r.currency === 'TRY');
     if (tryRow) tryRow.balance -= overlapTRY;
-    else prevAdj.push({ currency: 'TRY', balance: -overlapTRY });
   }
   const prevTRY0 = cashValueTRY(prevAdj, opts.ratesPrev);
   const nowVal = cashValueTRY(now, opts.ratesNow);
