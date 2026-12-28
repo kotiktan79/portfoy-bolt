@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyBreakdown, holdingsAtCloseTRY } from './dailyBreakdown';
-import { buildKasaDailyWealth, cashAtClose, externalCashFlowTRY } from './kasaDailyWealth';
+import { buildKasaDailyWealth, cashAtClose, cashIncludedInSnapshotTRY, externalCashFlowTRY } from './kasaDailyWealth';
 import type { Holding } from './supabase';
 
 const H = (id: string, symbol: string, currency: string, asset_type: string, quantity: number, current_price: number) =>
@@ -96,5 +96,62 @@ describe('kasa günlük servet — iç alım/satım', () => {
     const b = dailyBreakdown(holdings, { e: 55 }, 55000, 55, kasa.flowTRY / 55, kasa)!;
     expect(b.totalEUR).toBeCloseTo(500, 6);
     expect(b.flowEUR).toBeCloseTo(500, 6);
+  });
+});
+
+describe('snapshot kasa dahil kapanış', () => {
+  const rates = { TRY: 1, EUR: 55, USD: 51, RUB: 0.62 };
+  it('TRY, EUR, RUB, USD kasayı o günün kuruyla toplar', () => {
+    const r = cashIncludedInSnapshotTRY({
+      cash: [
+        { currency: 'TRY', balance: 115598 },
+        { currency: 'EUR', balance: 213.87 },
+        { currency: 'RUB', balance: 1000 },
+        { currency: 'USD', balance: 10 },
+      ],
+      rates, holdings: [], trades: [], cashTxs: [],
+    });
+    expect(r.missing).toEqual([]);
+    expect(r.includedTRY).toBeCloseTo(115598 + 213.87 * 55 + 1000 * 0.62 + 10 * 51, 6);
+  });
+
+  it('satış hasılatı kasada ve holding henüz düşmemişse çift sayılmaz', () => {
+    const r = cashIncludedInSnapshotTRY({
+      cash: [{ currency: 'TRY', balance: 115598 }, { currency: 'EUR', balance: 213.87 }],
+      rates,
+      holdings: [{ id: 'a', quantity: 322, current_price: 359, currency: 'TRY', updated_at: '2026-12-23T10:00:00Z' }],
+      trades: [{ holding_id: 'a', transaction_type: 'sell', quantity: 322, transaction_date: '2026-12-23T11:00:00Z' }],
+      cashTxs: [{ created_at: '2026-12-23T11:00:00Z', currency: 'TRY', transaction_type: 'sell', amount: 115598, related_holding_id: 'a' }],
+    });
+    expect(r.overlapTRY).toBeCloseTo(322 * 359, 4);
+    expect(r.includedTRY).toBeCloseTo(213.87 * 55, 4);
+    const holdingsTRY = 322 * 359;
+    expect(holdingsTRY + r.includedTRY).toBeCloseTo(322 * 359 + 213.87 * 55, 4);
+  });
+
+  it('kasa dahil snapshot ile canlı holdings+kasa, kasayı kasa→VWCE aktarınca sahte sıçrama üretmez', () => {
+    const eur = 55;
+    const cashCloseTRY = 115598 + 213.87 * eur;
+    const holdingsCloseTRY = 10 * 170 * eur;
+    const snapshotTRY = holdingsCloseTRY + cashCloseTRY;
+    const spentTRY = cashCloseTRY;
+    const holdingsNowTRY = 10 * 170 * eur + spentTRY;
+    const kasa = buildKasaDailyWealth({
+      current: [{ currency: 'TRY', balance: 0 }, { currency: 'EUR', balance: 0 }],
+      txs: [
+        { created_at: '2026-12-28T10:00:00Z', currency: 'TRY', transaction_type: 'transfer', amount: -115598 },
+        { created_at: '2026-12-28T10:05:00Z', currency: 'EUR', transaction_type: 'transfer', amount: -213.87 },
+      ],
+      snapshotAt: '2026-12-27T18:00:00Z',
+      snapshotTRY, holdingsCloseTRY,
+      ratesNow: { EUR: eur }, ratesPrev: { EUR: eur }, eurNow: eur, eurPrev: eur,
+      snapshotIncludesCash: true,
+    });
+    expect(kasa.flowTRY).toBe(0);
+    const nowTRY = holdingsNowTRY + kasa.nowTRY;
+    const prevTRY = snapshotTRY; // kapanış zaten kasa dahil; ikinci kez eklenmez
+    expect((nowTRY - prevTRY) / eur).toBeCloseTo(0, 6);
+    const doubled = snapshotTRY + kasa.prevTRY;
+    expect((nowTRY - doubled) / eur).toBeLessThan(-2000);
   });
 });

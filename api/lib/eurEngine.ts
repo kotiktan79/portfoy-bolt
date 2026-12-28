@@ -30,7 +30,7 @@ export async function loadEurModel(supabase: SupabaseClient): Promise<EurModel> 
   const OTHER_CCY = ['RUB', 'RON', 'GBP', 'CHF'];   // TRY/USD/EUR dışı; exchange_rates_daily'de mevcut
   const rateQ = (ccy: string) => () => supabase.from('exchange_rates_daily').select('day,rate')
     .eq('from_currency', ccy).eq('to_currency', 'TRY').eq('source', 'api').gte('day', RELIABLE_FROM).order('day', { ascending: true });
-  const [snaps, eurRates, usdRates, otherRates, txs, cashSells, holds, withdrawals, payouts, priceHistory] = await Promise.all([
+  const [snaps, eurRates, usdRates, otherRates, txs, cashSells, holds, withdrawals, payouts, priceHistory, cashBalances, cashTransactions] = await Promise.all([
     fetchAll<any>('snapshots', () => supabase.from('portfolio_snapshots').select('snapshot_date,total_value,total_investment,created_at').gte('snapshot_date', RELIABLE_FROM)
       .order('snapshot_date', { ascending: true }).order('created_at', { ascending: false }).order('id', { ascending: true })),
     fetchAll<{ day: string; rate: number }>('eur', rateQ('EUR')),
@@ -56,6 +56,9 @@ export async function loadEurModel(supabase: SupabaseClient): Promise<EurModel> 
     fetchAll<{ holding_id: string | number | null; symbol: string; price: number; recorded_at: string }>('priceHistory', () => supabase.from('price_history')
       .select('holding_id,symbol,price,recorded_at').gte('recorded_at', RELIABLE_FROM)
       .order('recorded_at', { ascending: true }).order('id', { ascending: true })),
+    fetchAll<{ currency: string; balance: number }>('cashBal', () => supabase.from('cash_balances').select('currency,balance').order('currency', { ascending: true })),
+    fetchAll<{ created_at: string; currency: string | null; transaction_type: string | null; amount: number | null; notes?: string | null; related_holding_id?: string | number | null }>('cashTx', () => supabase.from('cash_transactions')
+      .select('created_at,currency,transaction_type,amount,notes,related_holding_id').order('created_at', { ascending: true }).order('id', { ascending: true })),
   ]);
   const fxCloses = priceHistory.filter(r => r.symbol === 'EURO' || r.symbol === 'EUR' || r.symbol === 'USD');
   const usdNow = usdRates.length ? Number(usdRates[usdRates.length - 1].rate) : null;
@@ -80,6 +83,8 @@ export async function loadEurModel(supabase: SupabaseClient): Promise<EurModel> 
     transactions: txs, cashSells, holdings: holds,
     usdNow, reliableFrom: RELIABLE_FROM, annualInflation, asOf: dayInTZ(new Date()), inflationDecisions,
     withdrawnByMonth: withdrawnMap(withdrawals, dailyRows(eurRates), dailyRows(usdRates)),
+    cashBalances: cashBalances || [],
+    cashTransactions: cashTransactions || [],
     payouts: (payouts || []).map((r: any) => ({
       date: String(r.income_date), amount: Number(r.amount) || 0, currency: r.currency,
       amountTRY: r.amount_try == null ? null : Number(r.amount_try),   // kullanıcının elle düzelttiği TL tutarı önceliklidir

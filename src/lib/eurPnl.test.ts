@@ -752,3 +752,67 @@ describe('liveEurGain — kırılım (fiyat payı + kur payı + kalan)', () => {
     expect(toplam).toBeCloseTo(g.gainEUR, 6);
   });
 });
+
+describe('kasa dahil kapanış — iç hareket sahte kâr değildir', () => {
+  it('TRY/EUR kasa VWCE olunca gün kârı ~0 kalır; yatırma kâr sayılmaz', () => {
+    const eur = 55;
+    const cashTRY = 115598 + 213.87 * eur;
+    const holdings = 10000 * eur;
+    const model = buildEurModel({
+      snapshots: [
+        { snapshot_date: '2026-12-27', total_value: holdings + cashTRY, total_investment: holdings + cashTRY, created_at: '2026-12-27T18:00:00Z' },
+        { snapshot_date: '2026-12-28', total_value: holdings + cashTRY, total_investment: holdings + cashTRY, created_at: '2026-12-28T18:00:00Z' },
+      ],
+      eurRates: [{ recorded_at: '2026-12-27', rate: eur }, { recorded_at: '2026-12-28', rate: eur }],
+      usdRates: [{ recorded_at: '2026-12-27', rate: 51 }, { recorded_at: '2026-12-28', rate: 51 }],
+      transactions: [], cashSells: [], holdings: [],
+      usdNow: 51, reliableFrom: '2026-04-06', annualInflation: 0,
+      cashBalances: [{ currency: 'TRY', balance: 0 }, { currency: 'EUR', balance: 0 }],
+      cashTransactions: [
+        { created_at: '2026-12-28T10:00:00Z', currency: 'TRY', transaction_type: 'transfer', amount: -115598 },
+        { created_at: '2026-12-28T10:05:00Z', currency: 'EUR', transaction_type: 'buy', amount: 213.87 },
+      ],
+    });
+    expect(model.daily[1].gainEUR).toBeCloseTo(0, 6);
+
+    const deposited = buildEurModel({
+      snapshots: [
+        { snapshot_date: '2026-12-27', total_value: holdings + cashTRY, total_investment: holdings + cashTRY, created_at: '2026-12-27T18:00:00Z' },
+        { snapshot_date: '2026-12-28', total_value: holdings + cashTRY + 55000, total_investment: holdings + cashTRY + 55000, created_at: '2026-12-28T18:00:00Z' },
+      ],
+      eurRates: [{ recorded_at: '2026-12-27', rate: eur }, { recorded_at: '2026-12-28', rate: eur }],
+      usdRates: [{ recorded_at: '2026-12-27', rate: 51 }, { recorded_at: '2026-12-28', rate: 51 }],
+      transactions: [], cashSells: [], holdings: [],
+      usdNow: 51, reliableFrom: '2026-04-06', annualInflation: 0,
+      cashBalances: [{ currency: 'TRY', balance: 55000 }],
+      cashTransactions: [{ created_at: '2026-12-28T09:00:00Z', currency: 'TRY', transaction_type: 'deposit', amount: 55000 }],
+    });
+    expect(deposited.daily[1].gainEUR).toBeCloseTo(0, 6);
+    expect(deposited.daily[1].wealthEUR).toBeCloseTo((holdings + cashTRY + 55000) / eur, 6);
+  });
+
+  it('canlı kâr kasa dahil kapanışla holdings+kasa karşılaştırır', () => {
+    const eur = 55;
+    const cashTRY = 115598 + 213.87 * eur;
+    const model = buildEurModel({
+      snapshots: [{ snapshot_date: '2026-12-27', total_value: 550000 + cashTRY, total_investment: 550000 + cashTRY, created_at: '2026-12-27T18:00:00Z' }],
+      eurRates: [{ recorded_at: '2026-12-27', rate: eur }],
+      usdRates: [{ recorded_at: '2026-12-27', rate: 51 }],
+      transactions: [], cashSells: [],
+      holdings: [{ id: 'v', currency: 'EUR', quantity: 10000 / 55, purchase_price: 55, created_at: '2026-01-01' }],
+      usdNow: 51, reliableFrom: '2026-04-06', annualInflation: 0,
+      cashBalances: [{ currency: 'TRY', balance: 0 }],
+      cashTransactions: [],
+    });
+    const live = liveEurGain(model, {
+      holdings: [{ symbol: 'VWCE', currency: 'EUR', quantity: (550000 + cashTRY) / eur, current_price: 1, purchase_price: 1 }],
+      usdNow: 51, eurNow: eur, cashTRY: 0, externalFlowTRY: 0,
+    })!;
+    expect(live.gainEUR).toBeCloseTo(0, 6);
+    const stillCash = liveEurGain(model, {
+      holdings: [{ symbol: 'VWCE', currency: 'EUR', quantity: 550000 / eur, current_price: 1, purchase_price: 1 }],
+      usdNow: 51, eurNow: eur, cashTRY, externalFlowTRY: 0,
+    })!;
+    expect(stillCash.gainEUR).toBeCloseTo(0, 6);
+  });
+});

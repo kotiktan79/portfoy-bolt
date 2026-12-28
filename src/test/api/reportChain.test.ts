@@ -47,6 +47,16 @@ describe('chainFromPrevReport', () => {
     expect(c.note).toBeNull();
   });
 
+  it('kasa dahil servette iç aktarım gün kârını zincirde de şişirmez', () => {
+    const c = chainFromPrevReport(
+      { asOf: '2026-12-28', wealthEUR: 150000, prevWealthEUR: 150000, dayGainEUR: 0, mtdGainEUR: 10 },
+      { report_date: '2026-12-27', wealth_eur: 150000, pnl_eur_mtd: 10 },
+    );
+    expect(c.dayGainEUR).toBeCloseTo(0, 6);
+    expect(c.mtdGainEUR).toBeCloseTo(10, 6);
+    expect(c.note).toBeNull();
+  });
+
   it('dünkü satır motorla aynıysa not yok', () => {
     const c = chainFromPrevReport(engine, { report_date: '2026-11-24', wealth_eur: 147660.74, pnl_eur_mtd: -1936.13 });
     expect(c.note).toBeNull();

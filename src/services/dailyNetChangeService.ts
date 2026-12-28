@@ -5,7 +5,7 @@ import { getFxRatesFromHoldings } from '../lib/fx';
 import type { Holding } from '../lib/supabase';
 import { holdingsAtCloseTRY } from '../lib/dailyBreakdown';
 import { closePricesAt } from '../lib/dailyBreakdown';
-import { buildKasaDailyWealth, type CashBal, type CashTx, type TryRates } from '../lib/kasaDailyWealth';
+import { buildKasaDailyWealth, snapshotIncludesCash, type CashBal, type CashTx, type TryRates } from '../lib/kasaDailyWealth';
 import { fetchAll } from './eurPnlService';
 
 export async function loadDailyChangeBasis(today = dayInTZ(new Date())) {
@@ -47,7 +47,7 @@ async function ratesOn(day: string, live: TryRates): Promise<TryRates> {
   return out;
 }
 
-/** Canlı ve kapanış servetine cash_balances ekler. Snapshot satırı değişmez. */
+/** Canlı kasa ve kapanış anına geri sarılmış kasa. 2026-11-30+ snapshot zaten kasayı içerir. */
 export async function loadDailyKasaBasis(
   holdings: Holding[],
   snap: { v: number; d: string; at: string; eurRate: number | null },
@@ -71,5 +71,6 @@ export async function loadDailyKasaBasis(
   return buildKasaDailyWealth({
     current: balances, txs, snapshotAt: snap.at, snapshotTRY: snap.v, holdingsCloseTRY,
     ratesNow, ratesPrev: prevRates, eurNow: fx.eur, eurPrev: snap.eurRate,
+    snapshotIncludesCash: snapshotIncludesCash(snap.d),
   });
 }
