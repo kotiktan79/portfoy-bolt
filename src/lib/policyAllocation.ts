@@ -5,6 +5,7 @@
 import { Holding } from './supabase';
 import { getFxRatesFromHoldings, holdingValueTRY } from './fx';
 import { allocationClassFor, isHouseMoney, type AllocationClass } from '../config/portfolioPolicy';
+import { euroCashEUR } from './buyPlan';
 import { planRebalance, type RebalanceAction, type RebalanceRow } from './rebalance';
 import { isClosedHolding } from './openPosition';
 
@@ -45,7 +46,7 @@ export function policySnapshot(holdings: Holding[], asOf: Date = new Date()): Po
     values[cls] = (values[cls] || 0) + v;
     if (String(h.symbol || '').toUpperCase() === 'XEON') xeonEUR += v;
   }
-  const plan = planRebalance({ valuesEUR: values, xeonEUR, asOf });
+  const plan = planRebalance({ valuesEUR: values, xeonEUR, euroCashEUR: euroCashEUR(holdings), asOf });
   return { ...plan, totalTRY, eurRate: eur, xeonEUR, houseMoneyEUR, houseMoneyTRY };
 }
 

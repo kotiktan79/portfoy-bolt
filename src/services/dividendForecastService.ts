@@ -1,5 +1,11 @@
 import { Holding } from '../lib/supabase';
 import { getFxRatesFromHoldings, holdingValueTRY } from '../lib/fx';
+import {
+  BOND_COUPONS,
+  EQUITY_DIVIDENDS,
+  bondCouponCash,
+  couponDueInMonth,
+} from '../lib/incomeSchedule';
 
 export interface DividendProfile {
   yieldPct: number;
@@ -83,20 +89,18 @@ const CRYPTO_STAKING_PROFILES: Record<string, DividendProfile> = {
   ATOM: { yieldPct: 15.0, payMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], notes: 'Sürekli staking' },
 };
 
-// Eurobond / sabit getirili tahvil — yıllık ~%5 USD kupon, 6 ayda bir (Şub + Ağu varsayımı)
-const EUROBOND_PROFILE: DividendProfile = {
-  yieldPct: 5.0,
-  payMonths: [2, 8],
-  notes: 'Yıllık ~%5 USD kupon (6 ayda bir)',
-};
+function cashToTRY(amount: number, currency: string, fx: { usd: number; eur: number }): number {
+  if (currency === 'USD') return amount * fx.usd;
+  if (currency === 'EUR') return amount * fx.eur;
+  return amount;
+}
 
-export function forecastDividends(holdings: Holding[]): DividendForecast {
-  const startDate = new Date();
+export function forecastDividends(holdings: Holding[], now: Date = new Date()): DividendForecast {
   const monthsArr: MonthlyDividend[] = [];
   const fxRates = getFxRatesFromHoldings(holdings);
 
   for (let i = 0; i < 12; i++) {
-    const d = new Date(startDate.getFullYear(), startDate.getMonth() + i, 1);
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
     monthsArr.push({
       month: d.getMonth() + 1,
       monthLabel: `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear().toString().slice(2)}`,
@@ -109,11 +113,43 @@ export function forecastDividends(holdings: Holding[]): DividendForecast {
   let uncoveredCount = 0;
   let totalAnnualValue = 0;
 
+  const addPayment = (monthIndex: number, payment: DividendPayment) => {
+    monthsArr[monthIndex].payments.push(payment);
+    monthsArr[monthIndex].total += payment.amount;
+  };
+
   for (const h of holdings) {
     const sym = h.symbol.toUpperCase();
     const value = holdingValueTRY(h, fxRates);
     if (value <= 0) continue;
     totalAnnualValue += value;
+
+    const bond = BOND_COUPONS[sym];
+    if (bond) {
+      coverageCount++;
+      const perNative = bondCouponCash(bond, Number(h.quantity) || 0);
+      const perPayment = cashToTRY(perNative, bond.currency, fxRates);
+      const yieldPct = value > 0 ? (perPayment * bond.payMonths.length / value) * 100 : 0;
+      for (let i = 0; i < 12; i++) {
+        const slot = new Date(now.getFullYear(), now.getMonth() + i, 1);
+        if (!couponDueInMonth(bond, slot.getFullYear(), slot.getMonth() + 1)) continue;
+        addPayment(i, { symbol: h.symbol, amount: perPayment, yieldPct, type: 'coupon' });
+      }
+      continue;
+    }
+
+    const equity = EQUITY_DIVIDENDS[sym];
+    if (equity) {
+      coverageCount++;
+      const perNative = Math.max(0, Number(h.quantity) || 0) * equity.amountPerShare;
+      const perPayment = cashToTRY(perNative, equity.currency, fxRates);
+      const yieldPct = value > 0 ? (perPayment * equity.payMonths.length / value) * 100 : 0;
+      for (let i = 0; i < 12; i++) {
+        if (!equity.payMonths.includes(monthsArr[i].month)) continue;
+        addPayment(i, { symbol: h.symbol, amount: perPayment, yieldPct, type: 'dividend' });
+      }
+      continue;
+    }
 
     let profile: DividendProfile | null = null;
     let type: DividendPayment['type'] = 'dividend';
@@ -123,9 +159,6 @@ export function forecastDividends(holdings: Holding[]): DividendForecast {
     } else if (h.asset_type === 'crypto') {
       profile = CRYPTO_STAKING_PROFILES[sym] || null;
       type = 'staking';
-    } else if (h.asset_type === 'eurobond') {
-      profile = EUROBOND_PROFILE;
-      type = 'coupon';
     }
 
     if (!profile || profile.yieldPct === 0 || profile.payMonths.length === 0) {
@@ -138,15 +171,13 @@ export function forecastDividends(holdings: Holding[]): DividendForecast {
     const perPayment = annual / profile.payMonths.length;
 
     for (let i = 0; i < 12; i++) {
-      const monthNum = monthsArr[i].month;
-      if (profile.payMonths.includes(monthNum)) {
-        monthsArr[i].payments.push({
+      if (profile.payMonths.includes(monthsArr[i].month)) {
+        addPayment(i, {
           symbol: h.symbol,
           amount: perPayment,
           yieldPct: profile.yieldPct,
           type,
         });
-        monthsArr[i].total += perPayment;
       }
     }
   }
@@ -167,4 +198,11 @@ export function forecastDividends(holdings: Holding[]): DividendForecast {
     coverageCount,
     uncoveredCount,
   };
+}
+
+/** Kahraman Pasif Gelir ile takvim aynı yıllık toplamı kullanır (USD). */
+export function forecastPassiveYearlyUSD(holdings: Holding[], now: Date = new Date()): number {
+  const fx = getFxRatesFromHoldings(holdings);
+  const yearlyTRY = forecastDividends(holdings, now).annualTotal;
+  return fx.usd > 0 ? yearlyTRY / fx.usd : 0;
 }

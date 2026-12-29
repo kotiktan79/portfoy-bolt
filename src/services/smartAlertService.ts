@@ -13,6 +13,18 @@ export interface Alert {
   timestamp: number;
 }
 
+function currencyMark(currency: string | null | undefined): string {
+  const c = String(currency || 'TRY').toUpperCase();
+  if (c === 'USD') return '$';
+  if (c === 'EUR') return '€';
+  if (c === 'GBP') return '£';
+  return '₺';
+}
+
+function fmtAlertPrice(price: number, currency: string | null | undefined): string {
+  return `${price.toFixed(0)}${currencyMark(currency)}`;
+}
+
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
 const STORAGE_KEY_LAST_ALERTS = 'smart_alert_last_times';
 const STORAGE_KEY_PREV_PRICES = 'smart_alert_prev_prices';
@@ -63,7 +75,7 @@ export function checkAlerts(
     if (holding.asset_type === 'cash' || isClosedHolding(holding)) continue;
     if (holding.current_price <= 0 || holding.purchase_price <= 0) continue;
 
-    const { symbol, purchase_price, current_price } = holding;
+    const { symbol, purchase_price, current_price, currency } = holding;
     const changeFromPurchase = ((current_price - purchase_price) / purchase_price) * 100;
 
     // Stop-loss hit (price below 85% of purchase)
@@ -71,7 +83,7 @@ export function checkAlerts(
       alerts.push({
         symbol,
         type: 'stop_loss',
-        message: `\u{1F6A8} ${symbol} stop-loss seviyesinde! (Al\u0131\u015F: ${purchase_price.toFixed(0)}\u20BA \u2192 G\u00FCncel: ${current_price.toFixed(0)}\u20BA, %${Math.abs(changeFromPurchase).toFixed(1)} d\u00FC\u015F\u00FC\u015F)`,
+        message: `\u{1F6A8} ${symbol} stop-loss seviyesinde! (Al\u0131\u015F: ${fmtAlertPrice(purchase_price, currency)} \u2192 G\u00FCncel: ${fmtAlertPrice(current_price, currency)}, %${Math.abs(changeFromPurchase).toFixed(1)} d\u00FC\u015F\u00FC\u015F)`,
         severity: 'critical',
         timestamp: now,
       });
@@ -91,7 +103,7 @@ export function checkAlerts(
       alerts.push({
         symbol,
         type: 'price_drop_5',
-        message: `\u26A0\uFE0F ${symbol} %${Math.abs(changeFromPurchase).toFixed(1)} d\u00FC\u015Ft\u00FC! (Al\u0131\u015F: ${purchase_price.toFixed(0)}\u20BA \u2192 G\u00FCncel: ${current_price.toFixed(0)}\u20BA)`,
+        message: `\u26A0\uFE0F ${symbol} %${Math.abs(changeFromPurchase).toFixed(1)} d\u00FC\u015Ft\u00FC! (Al\u0131\u015F: ${fmtAlertPrice(purchase_price, currency)} \u2192 G\u00FCncel: ${fmtAlertPrice(current_price, currency)})`,
         severity: 'warning',
         timestamp: now,
       });
@@ -121,7 +133,7 @@ export function checkAlerts(
         alerts.push({
           symbol,
           type: 'big_daily_move',
-          message: `${icon} ${symbol} bug\u00FCn %${Math.abs(dailyChange).toFixed(1)} ${direction}! (${prevPrice.toFixed(0)}\u20BA \u2192 ${current_price.toFixed(0)}\u20BA)`,
+          message: `${icon} ${symbol} bug\u00FCn %${Math.abs(dailyChange).toFixed(1)} ${direction}! (${fmtAlertPrice(prevPrice, currency)} \u2192 ${fmtAlertPrice(current_price, currency)})`,
           severity: dailyChange > 0 ? 'opportunity' : 'warning',
           timestamp: now,
         });

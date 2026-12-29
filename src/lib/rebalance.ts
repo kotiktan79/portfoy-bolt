@@ -43,6 +43,7 @@ export function planRebalance(opts: {
   valuesEUR: Partial<Record<AllocationClass, number>>;
   /** XEON'un euro değeri. Hisse alt banda inince aktarım bununla sınırlanır. */
   xeonEUR?: number;
+  euroCashEUR?: number;
   asOf?: Date;
 }): { rows: RebalanceRow[]; actions: RebalanceAction[]; annual: boolean; totalEUR: number } {
   const values: Record<AllocationClass, number> = {
@@ -114,20 +115,22 @@ export function planRebalance(opts: {
     }
 
     const stock = rows.find(r => r.key === 'stock')!;
-    if (stock.currentPct < stock.min) {
-      const need = Math.max(0, (stock.min / 100) * total - stock.valueEUR);
-      const xeon = opts.xeonEUR == null ? need : Math.max(0, opts.xeonEUR);
-      const amount = Math.min(need, xeon);
-      if (amount > 0.5) {
-        actions.push({
-          id: 'xeon-to-stock',
-          order: 3,
-          kind: 'transfer',
-          title: 'XEON\'dan hisseye aktar',
-          detail: `Hisse %${stock.currentPct.toFixed(1)}, alt bant %${stock.min}. XEON'dan hisseye €${Math.round(amount).toLocaleString('de-DE')} aktar (alt banda çıkarmak için).`,
-          amountEUR: amount,
-        });
-      }
+    const safe = rows.find(r => r.key === 'safe')!;
+    // Haftalık plan: güvenli taraf durur; yeni para EUR nakitten VWCE. XEON'dan hisseye aktarım yok.
+    if (stock.currentPct < stock.targetPct) {
+      const cash = Math.max(0, Number(opts.euroCashEUR) || 0);
+      const investable = Math.max(0, cash - 7000);
+      const buy = Math.min(1000, investable);
+      actions.push({
+        id: 'weekly-vwce',
+        order: 3,
+        kind: 'direct',
+        title: buy > 0 ? 'Haftalık plan: EUR nakitten VWCE' : 'Haftalık plan: EUR nakit yedeği korunur',
+        detail: buy > 0
+          ? `Güvenli taraf %${safe.currentPct.toFixed(1)} elde tutulur. Bu hafta EUR nakitten €${Math.round(buy).toLocaleString('de-DE')} VWCE; €7.000 yedek kalır.`
+          : `Güvenli taraf %${safe.currentPct.toFixed(1)} elde tutulur. EUR nakit €7.000 yedeğin altına inmez; bu hafta alım yok.`,
+        amountEUR: buy,
+      });
     }
 
     for (const r of rows) {

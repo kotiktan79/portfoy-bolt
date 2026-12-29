@@ -24,5 +24,5 @@ export function officialDailyChange(report: DailyClose | null): DailyNetChange |
 /** Sadece sunum. Resmi kapanışın kârı zaten rapordadır; akış bilinmiyorsa 0 uydurulmaz. */
 export function dailyChangeDisplay(change: DailyNetChange, breakdown: DailyBreakdown | null | undefined) {
   if (breakdown) return groupDailyBreakdown(breakdown);
-  return { marketEUR: change.estimated ? null : change.changeEUR, flowEUR: null, totalEUR: change.changeEUR };
+  return { marketEUR: change.estimated ? null : change.changeEUR, flowEUR: null, correctionEUR: 0, totalEUR: change.changeEUR };
 }

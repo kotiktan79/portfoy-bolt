@@ -105,6 +105,10 @@ export function computeMeasureCompare(months: MonthRow[], snaps: SnapRow[], rate
   }
 
   const sum = (f: (r: MeasureRow) => number | null) => rows.reduce((t, r) => t + (f(r) ?? 0), 0);
+  // Üç KPI aynı ay kümesini kullanır: kur-nötr hesaplanamayan ay (Nisan) euro cetveline de girmez.
+  const comparable = rows.filter(r => r.fxNeutral != null && r.fxShare != null);
+  const eurGainSame = comparable.reduce((t, r) => t + r.eurGain, 0);
+  const fxNeutralSame = comparable.reduce((t, r) => t + (r.fxNeutral ?? 0), 0);
   const lastWin = wealthHistory.slice(-SMOOTH_WINDOW);
   const baseNow = lastWin.length ? lastWin.reduce((a, b) => a + b, 0) / lastWin.length : 0;
 
@@ -119,9 +123,9 @@ export function computeMeasureCompare(months: MonthRow[], snaps: SnapRow[], rate
   return {
     rows,
     totals: {
-      tlPnlDelta: sum(r => r.tlPnlDelta), eurGain: sum(r => r.eurGain),
-      eurSalaryPaid: sum(r => r.eurSalary), fxNeutral: sum(r => r.fxNeutral),
-      fxShare: sum(r => r.fxShare), smoothedPaid: sum(r => r.smoothedSalary),
+      tlPnlDelta: sum(r => r.tlPnlDelta), eurGain: eurGainSame,
+      eurSalaryPaid: sum(r => r.eurSalary), fxNeutral: fxNeutralSame,
+      fxShare: eurGainSame - fxNeutralSame, smoothedPaid: sum(r => r.smoothedSalary),
     },
     smoothedNow: Math.min(MONTHLY_CAP_EUR, (baseNow * SMOOTHED_RATE) / 12),
     wealthForCap: (MONTHLY_CAP_EUR * 12) / SMOOTHED_RATE,

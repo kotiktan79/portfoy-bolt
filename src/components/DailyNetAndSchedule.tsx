@@ -61,6 +61,9 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
         <p aria-label="Para giriş/çıkışı tutarı" className="mt-2 text-2xl font-semibold tracking-tight text-slate-800 tabular-nums dark:text-slate-100 sm:text-3xl">{display?.flowEUR == null ? '—' : sgn(display.flowEUR)}</p>
       </div>
     </div>
+    {display?.correctionEUR != null && Math.abs(display.correctionEUR) >= 1 && (
+      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Veri düzeltmesi (kâr/zarar değil): {sgn(display.correctionEUR)}</p>
+    )}
     {r && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Toplam değişim: {r.changeEUR >= 0 ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{display?.flowEUR == null ? ' · Para akışı ayrıntısı yok.' : ''}</p>}
     {b && <details className="mt-2 text-xs text-slate-500 dark:text-slate-400"><summary className="min-h-11 cursor-pointer py-3">Günlük döküm</summary><Breakdown b={b} open={open} setOpen={setOpen} /></details>}
   </section>;
@@ -80,6 +83,9 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
           </div>
         </div>
         {display.flowEUR == null && <p className="mt-1 text-xs text-ink-500 dark:text-gold-200/60">Para akışı ayrıntısı yok.</p>}
+        {display.correctionEUR != null && Math.abs(display.correctionEUR) >= 1 && (
+          <p className="mt-1 text-xs text-ink-500 dark:text-gold-200/60">Veri düzeltmesi (kâr/zarar değil): {sgn(display.correctionEUR)}</p>
+        )}
         <div className="mt-2 text-xs text-ink-500 dark:text-gold-200/60">
           Toplam değişim: <span className="tabular-nums">{pos ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> {r.changePct != null && <span>({pos ? '+' : '−'}%{Math.abs(r.changePct).toFixed(2).replace('.', ',')})</span>}
         </div>
@@ -153,6 +159,7 @@ function Breakdown({ b, open, setOpen }: { b: ReturnType<typeof dailyBreakdown> 
       )}
       <Line label="Kur etkisi (euro bazında)" v={b.fxEUR} muted />
       {Math.abs(b.flowEUR) >= 1 && <Line label="Yeni alım / kasadan aktarım (kâr değil)" v={b.flowEUR} muted />}
+      {Math.abs(b.correctionEUR) >= 0.5 && <Line label="Veri düzeltmesi (kâr/zarar değil)" v={b.correctionEUR} muted />}
       <Line label="Fark (kayıt/fiyat zamanı)" v={b.gapEUR} muted />
       <div className="flex justify-between font-semibold border-t border-gold-200/60 dark:border-gold-900/40 mt-1 pt-1">
         <span>Toplam</span><span className="tabular-nums">{sgn(b.totalEUR)}</span>

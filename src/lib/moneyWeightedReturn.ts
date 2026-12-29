@@ -145,6 +145,25 @@ export function signedEUR(f: ExternalFlow): number {
   return f.kind === 'deposit' ? f.amountEUR : -f.amountEUR;
 }
 
+/** EUR motoruyla aynı dış akış: servet farkı − o günün kârı. Çekim, ev ödemesi ve düzeltme getiriye zarar yazılmaz. */
+export function externalFlowsFromEurDaily(
+  daily: Array<{ date: string; wealthEUR: number; gainEUR: number }>,
+): ExternalFlow[] {
+  const flows: ExternalFlow[] = [];
+  for (let i = 1; i < daily.length; i++) {
+    const flowEUR = daily[i].wealthEUR - daily[i - 1].wealthEUR - daily[i].gainEUR;
+    if (!Number.isFinite(flowEUR) || Math.abs(flowEUR) < 0.005) continue;
+    flows.push({
+      date: daily[i].date,
+      kind: flowEUR >= 0 ? 'deposit' : 'withdrawal',
+      amountEUR: Math.abs(flowEUR),
+      amountTRY: 0,
+      amountUSD: 0,
+    });
+  }
+  return flows;
+}
+
 /** (after, through] aralığındaki net katkı. Başlangıç günü bakiyenin içindedir. */
 export function netFlowEUR(flows: ExternalFlow[], after: string, through: string): number {
   let s = 0;
