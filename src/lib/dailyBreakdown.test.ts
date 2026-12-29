@@ -14,9 +14,10 @@ const prevTRY = 1000 * 56.2 + 100 * 50 + 10 * 6540 + 10 * 169 * 56.2 + 2 * 274 *
 describe('dailyBreakdown', () => {
   it('satırlar + kur + fark = toplam; kayıt birebir ise fark 0', () => {
     const b = dailyBreakdown(hs, prev, prevTRY)!;
-    const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR;
+    const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR + b.correctionEUR;
     expect(sum).toBeCloseTo(b.totalEUR, 8);
     expect(b.gapEUR).toBeCloseTo(0, 8);
+    expect(b.correctionEUR).toBeCloseTo(0, 8);
     const gold = b.rows.find(r => r.symbol === 'ALTIN')!;
     // Gram altın tek net euro. TL fiyat payı (600/56.4) ve EUR/TRY kuru ayrı satırda değil.
     expect(gold.net).toBe(true);
@@ -33,7 +34,7 @@ describe('dailyBreakdown', () => {
   it('snapshot farklıysa fark satırı görünür', () => {
     const b = dailyBreakdown(hs, prev, prevTRY - 564)!;
     expect(b.gapEUR).toBeCloseTo(564 / 56.2, 6);
-    expect(b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR).toBeCloseTo(b.totalEUR, 8);
+    expect(b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR + b.correctionEUR).toBeCloseTo(b.totalEUR, 8);
   });
   it.each([50, 55])('sabit fiyatlı VWCE +€1.000 alımı kâr veya fark değildir (EUR/TRY %s)', eurNow => {
     const holdings = [H('e', 'EURO', 'TRY', 'currency', 0, eurNow),
@@ -51,7 +52,7 @@ describe('dailyBreakdown', () => {
     expect(flowEUR).toBeCloseTo(1000, 8);
     const b = dailyBreakdown(holdings, { e: 50, v: 100 }, 50000, 50, flowEUR)!;
     expect(b.gapEUR).toBeCloseTo(0, 8);
-    expect(b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.flowEUR + b.gapEUR).toBeCloseTo(b.totalEUR, 8);
+    expect(b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.flowEUR + b.gapEUR + b.correctionEUR).toBeCloseTo(b.totalEUR, 8);
     expect(b.totalEUR).toBeCloseTo(1000, 8);
     expect(liveEurGain(model, inp)?.gainEUR).toBeCloseTo(0, 8);
     // Satış realize'ı ve kasaya ödenen kupon da liveEurGain ile aynı işaretle düşülür.
@@ -89,7 +90,7 @@ describe('dailyBreakdown', () => {
     const fxWithoutGold = (e0 / e1 - 1) + u0 * (1 / e1 - 1 / e0) + tuprs.fxPartEUR!;
     expect(b.fxEUR).toBeCloseTo(fxWithoutGold, 4);
     expect(Math.abs((fxWithoutGold + fxTry) - b.fxEUR)).toBeGreaterThan(10);
-    const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR;
+    const sum = b.rows.reduce((s, r) => s + r.eur, 0) + b.fxEUR + b.gapEUR + b.correctionEUR;
     expect(sum).toBeCloseTo(b.totalEUR, 6);
     expect(b.gapEUR).toBeCloseTo(0, 6);
   });

@@ -80,25 +80,23 @@ describe('planRebalance', () => {
     const buyStock = actions.find(a => a.id === 'buy-stock')!;
     expect(buyStock.kind).toBe('trade');
     expect(buyStock.amountEUR).toBeCloseTo(660 - 470, 5);   // hedef %66
-    // hisse %47 < %61 → XEON aktarımı alt banda (610) kadar, XEON bakiyesiyle sınırlı
-    const xfer = actions.find(a => a.kind === 'transfer')!;
-    expect(xfer.amountEUR).toBeCloseTo(80, 5);
-    expect(xfer.title).toMatch(/XEON/);
+    expect(actions.find(a => a.id === 'xeon-to-stock')).toBeUndefined();
+    expect(actions.some(a => /XEON'dan hisseye/.test(a.title) || /XEON'dan hisseye/.test(a.detail))).toBe(false);
   });
 
-  it('hisse %61 altındayken XEON aktarımı, XEON yoksa tutar 0 ve satır yok', () => {
-    const withXeon = planRebalance({
+  it('hisse hedefin altındayken haftalık VWCE planı önerilir, XEON aktarımı yok', () => {
+    const withCash = planRebalance({
       valuesEUR: { stock: 50, safe: 20, commodity: 10, crypto: 5, fund: 5, currency: 10 },
       xeonEUR: 6,
+      euroCashEUR: 23_610,
     });
-    // alt bant %61 × 100 = 61, hisse 50, ihtiyaç 11 ama XEON 6
-    expect(withXeon.actions.find(a => a.kind === 'transfer')!.amountEUR).toBeCloseTo(6, 5);
-
-    const noXeon = planRebalance({
-      valuesEUR: { stock: 50, safe: 20, commodity: 10, crypto: 5, fund: 5, currency: 10 },
-      xeonEUR: 0,
-    });
-    expect(noXeon.actions.find(a => a.kind === 'transfer')).toBeUndefined();
+    const weekly = withCash.actions.find(a => a.id === 'weekly-vwce')!;
+    expect(weekly.amountEUR).toBe(1000);
+    expect(weekly.detail).toMatch(/VWCE/);
+    expect(weekly.detail).toMatch(/7\.000/);
+    expect(withCash.actions.find(a => a.kind === 'transfer')).toBeUndefined();
+    expect(withCash.rows.find(r => r.key === 'stock')!.hint).toBe('İçinde: küresel hisse/ETF');
+    expect(withCash.rows.find(r => r.key === 'stock')!.hint).not.toMatch(/TL hisse/);
   });
 
   it('fon hedefi 0 ve elde yoksa satır yok; elde varsa satır durur, alım yok', () => {

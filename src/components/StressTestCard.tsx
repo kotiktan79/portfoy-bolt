@@ -124,7 +124,7 @@ export default function StressTestCard() {
             {typesInPortfolio.map((t) => (
               <label key={t} className="block">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-gray-400">
-                  {assetName(t)}
+                  {assetName(t, holdings)}
                 </span>
                 <div className="mt-1 flex items-center gap-1 bg-slate-50 dark:bg-gray-900/60 border border-slate-200 dark:border-gray-600 rounded-lg px-2 py-1.5">
                   <input
@@ -183,7 +183,7 @@ export default function StressTestCard() {
             {byType.map((t) => (
               <div key={t.type} className="flex items-center gap-2 text-sm">
                 <span className="w-28 shrink-0 font-semibold text-slate-700 dark:text-gray-200 truncate">
-                  {assetName(t.type)}
+                  {assetName(t.type, holdings)}
                 </span>
                 <div className="flex-1 h-4 relative">
                   <div

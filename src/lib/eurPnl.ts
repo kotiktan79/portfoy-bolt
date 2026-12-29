@@ -1001,9 +1001,9 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
   // VERİ DÜZELTMESİ (motorla aynı kural, bkz. CORRECTION_MIN_EUR): son kapanıştan beri işlem kaydı olmadan maliyet/adet
   // değiştiyse açıklanamayan akış büyür. O zaman kâr toplamlardan değil fiyatlardan ölçülür: Σ adet × (fiyat_now×kur/€_now −
   // kapanış×kur/€_kapanış). Kapanış fiyatı olmayan (bugün açılmış) pozisyon 0 katkı verir.
-  const unexplainedEUR = cashLive ? 0 : (flowTRY + (inp.payoutTodayTRY || 0)) / inp.eurNow;
+  const wealthGainEUR = gainEUR;
   let correctionEUR: number | undefined;
-  if (!cashLive && Math.abs(unexplainedEUR) >= CORRECTION_MIN_EUR && inp.closePrices && inp.closePrices.size) {
+  if (inp.closePrices && inp.closePrices.size) {
     let pg = 0;
     for (const h of inp.holdings) {
       const q = Number(h.quantity) || 0; if (!q) continue;
@@ -1015,8 +1015,14 @@ export function liveEurGain(model: EurModel, inp: LiveGainInput): LiveGain | nul
       const cp = Number(h.current_price) || Number(h.purchase_price) || 0;
       pg += q * (cp * fNow / inp.eurNow - p0 * fThen / eurLast);
     }
-    gainEUR = pg + (cashLive ? 0 : (inp.payoutTodayTRY || 0) / inp.eurNow);
-    correctionEUR = unexplainedEUR;
+    const priceGainEUR = pg + (cashLive ? 0 : (inp.payoutTodayTRY || 0) / inp.eurNow);
+    const unexplainedEUR = cashLive
+      ? wealthGainEUR - priceGainEUR
+      : (flowTRY + (inp.payoutTodayTRY || 0)) / inp.eurNow;
+    if (Math.abs(unexplainedEUR) >= CORRECTION_MIN_EUR) {
+      gainEUR = priceGainEUR;
+      correctionEUR = unexplainedEUR;
+    }
   }
   const out: LiveGain = {
     gainEUR, wealthEUR: V / inp.eurNow, sinceDate: last.date, totalValueTRY: V,

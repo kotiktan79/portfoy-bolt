@@ -23,7 +23,8 @@ export interface DailyBreakdown {
   fxEUR: number;          // kur bazı kotasyonuyla aynı olan varlıkların kur etkisi
   flowEUR: number;        // yeni alım / kasadan aktarım; kâr değil
   gapEUR: number;         // fark (kayıt/fiyat zamanı): kapanış fiyatlarıyla kurulan toplam − snapshot
-  totalEUR: number;       // = Σrows + fxEUR + flowEUR + gapEUR = şimdi − kapanış
+  correctionEUR: number;  // veri düzeltmesi: kâr/zarar değil; satırlar + kur + akış + fark + düzeltme = toplam
+  totalEUR: number;       // = Σrows + fxEUR + flowEUR + gapEUR + correctionEUR = şimdi − kapanış
 }
 
 const isFxCash = (h: Holding, s: string) => h.asset_type === 'currency' && (h.symbol === s || (s === 'EURO' && h.symbol === 'EUR'));
@@ -96,12 +97,25 @@ export function dailyBreakdown(holdings: Holding[], prevPrices: Record<string, n
   const qtyGapTRY = kasa ? Math.max(0, snapshotHoldingsTRY - prevSumTRY) : 0;
   nowTRY += kasaNow;
   prevSumTRY += kasaPrev + qtyGapTRY;
-  return { rows, fxEUR: fxTRY + (kasa?.fxEUR || 0), flowEUR, gapEUR: (prevSumTRY - closeTRY) / prev.eur - flowEUR, totalEUR: nowTRY / now.eur - closeTRY / prev.eur };
+  const fxEUR = fxTRY + (kasa?.fxEUR || 0);
+  const gapEUR = (prevSumTRY - closeTRY) / prev.eur - flowEUR;
+  const totalEUR = nowTRY / now.eur - closeTRY / prev.eur;
+  const explainedEUR = rows.reduce((sum, row) => sum + row.eur, 0) + fxEUR + flowEUR + gapEUR;
+  // qtyGap snapshot'taki eski adedi kapanışa geri yazar; canlı toplam ise düzeltilmiş adedi kullanır.
+  // Aradaki fark veri düzeltmesidir, piyasa kârı değildir.
+  const correctionEUR = totalEUR - explainedEUR;
+  return { rows, fxEUR, flowEUR, gapEUR, correctionEUR, totalEUR };
 }
 
 /** Mevcut satırları yalnız ekranda gruplar; toplam ve kâr motoru değişmez. */
 export function groupDailyBreakdown(b: DailyBreakdown) {
-  return { marketEUR: b.rows.reduce((sum, row) => sum + row.eur, 0) + b.fxEUR + b.gapEUR, flowEUR: b.flowEUR, totalEUR: b.totalEUR };
+  const correctionEUR = b.correctionEUR || 0;
+  return {
+    marketEUR: b.rows.reduce((sum, row) => sum + row.eur, 0) + b.fxEUR + b.gapEUR,
+    flowEUR: b.flowEUR,
+    correctionEUR,
+    totalEUR: b.totalEUR,
+  };
 }
 
 /** Yalnız döküm için: liveEurGain'in akış cebiri; kâr motorunu değiştirmez.

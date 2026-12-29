@@ -25,15 +25,15 @@ describe('dünün kuru', () => {
 
 describe('günlük sunum grupları mevcut hesapları korur', () => {
   it('−13.251 toplamı −749 piyasa ve −12.502 para çıkışı olarak ayırır', () => {
-    const b = { rows: [{ id: 'x', symbol: 'VWCE', eur: -500 }], fxEUR: -200, gapEUR: -49, flowEUR: -12502, totalEUR: -13251 };
+    const b = { rows: [{ id: 'x', symbol: 'VWCE', eur: -500 }], fxEUR: -200, gapEUR: -49, flowEUR: -12502, correctionEUR: 0, totalEUR: -13251 };
     const r = dailyNetChange(86749 * 50, 100000 * 50, 50, '2026-12-04', 50)!;
     const before = structuredClone({ b, r });
-    expect(dailyChangeDisplay(r, b)).toEqual({ marketEUR: -749, flowEUR: -12502, totalEUR: -13251 });
-    expect(groupDailyBreakdown(b).marketEUR + b.flowEUR).toBe(b.totalEUR);
+    expect(dailyChangeDisplay(r, b)).toEqual({ marketEUR: -749, flowEUR: -12502, correctionEUR: 0, totalEUR: -13251 });
+    expect(groupDailyBreakdown(b).marketEUR + b.flowEUR + groupDailyBreakdown(b).correctionEUR).toBe(b.totalEUR);
     expect({ b, r }).toEqual(before);
   });
   it('resmi raporun kârını değiştirmez ve bilinmeyen akışı sıfır saymaz', () => {
     const r = officialDailyChange({ report_date: '2026-12-04', pnl_eur_day: -749 })!;
-    expect(dailyChangeDisplay(r, null)).toEqual({ marketEUR: -749, flowEUR: null, totalEUR: -749 });
+    expect(dailyChangeDisplay(r, null)).toEqual({ marketEUR: -749, flowEUR: null, correctionEUR: 0, totalEUR: -749 });
   });
 });

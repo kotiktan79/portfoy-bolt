@@ -12,7 +12,7 @@
 // V3YL ve XEON'a yeni alım yok; XEON ancak güvenli taraf %14 altına inerse.
 // Detay: src/lib/buyPlan.ts ve src/lib/rebalance.ts
 //
-// Hisse hedefinin içinde (bilgi, ayrı bant değil): küresel ETF ~%75, TL hisse ~%25.
+// Hisse hedefi küresel hisse/ETF'dir. Elde BIST hissesi yok; TL hisse payı yazılmaz.
 
 // Yalnız Türkiye evi bilgi kartı. Holding değildir; hiçbir hesap girdisine eklenmez.
 export const HOUSE_NOTE = Object.freeze({ costTRY: 700_000, valueTRY: 3_400_000, paidOn: '2026-12-04' });
@@ -55,7 +55,7 @@ export function allocationClassVisible(targetPct: number, value: number): boolea
 }
 
 /** Hisse satırında gösterilen iç kompozisyon (bilgi). Ayrı rebalans bantı değildir. */
-export const STOCK_MIX_HINT = 'İçinde: küresel ETF ~%75, TL hisse ~%25';
+export const STOCK_MIX_HINT = 'İçinde: küresel hisse/ETF';
 
 // Basit {sınıf: hedef%} haritası (drift hesabı için).
 export const TARGET_PCT: Record<string, number> = Object.fromEntries(

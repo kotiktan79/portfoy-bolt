@@ -1,9 +1,8 @@
-// Dönem ve kuruluştan bugüne getiri — para ağırlıklı, kasa defterinden.
+// Dönem ve kuruluştan bugüne getiri — para ağırlıklı, EUR motorunun dış akışıyla.
 // Snapshot total_deposits okunmaz. Maaş cetvelinin kâr rakamına dokunmaz.
-import { supabase } from '../lib/supabase';
-import { fetchAll, getEurDaily } from './eurPnlService';
+import { getEurDaily } from './eurPnlService';
 import {
-  externalFlowsFromLedger,
+  externalFlowsFromEurDaily,
   modifiedDietz,
   type ExternalFlow,
   type MwrResult,
@@ -15,37 +14,12 @@ export type { ExternalFlow, MwrResult };
 let cache: { ts: number; flows: ExternalFlow[]; unpriced: number } | null = null;
 const TTL = 5 * 60 * 1000;
 
-const OTHER = ['GBP', 'CHF', 'RON', 'RUB'];
-
 export async function getExternalFlows(): Promise<{ flows: ExternalFlow[]; unpriced: number }> {
   if (cache && Date.now() - cache.ts < TTL) return { flows: cache.flows, unpriced: cache.unpriced };
-  const rateQ = (ccy: string) => () => supabase.from('exchange_rates_daily').select('day,rate,source')
-    .eq('from_currency', ccy).eq('to_currency', 'TRY').in('source', ['api', 'ecb']).order('day', { ascending: true });
-  const [txs, eurRows, usdRows, others] = await Promise.all([
-    fetchAll<{ created_at: string; currency: string | null; transaction_type: string | null; amount: number | null }>(
-      'cashFlows',
-      () => supabase.from('cash_transactions').select('created_at,currency,transaction_type,amount').order('created_at', { ascending: true }).order('id', { ascending: true }),
-    ),
-    fetchAll<{ day: string; rate: number; source: string }>('flowEur', rateQ('EUR')),
-    fetchAll<{ day: string; rate: number; source: string }>('flowUsd', rateQ('USD')),
-    Promise.all(OTHER.map(c => fetchAll<{ day: string; rate: number; source: string }>(`flow${c}`, rateQ(c)))),
-  ]);
-  const points = (rows: Array<{ day: string; rate: number; source: string }>) => {
-    const m = new Map<string, { rate: number; api: boolean }>();
-    for (const r of rows) {
-      const d = String(r.day).slice(0, 10);
-      const prev = m.get(d);
-      if (!prev || r.source === 'api') m.set(d, { rate: Number(r.rate), api: r.source === 'api' });
-    }
-    return [...m.entries()].map(([date, v]) => ({ date, rate: v.rate }));
-  };
-  const built = externalFlowsFromLedger(txs, {
-    eur: points(eurRows),
-    usd: points(usdRows),
-    other: Object.fromEntries(OTHER.map((c, i) => [c, points(others[i])])),
-  });
-  cache = { ts: Date.now(), flows: built.flows, unpriced: built.unpriced };
-  return { flows: built.flows, unpriced: built.unpriced };
+  const daily = await getEurDaily();
+  const flows = externalFlowsFromEurDaily(daily);
+  cache = { ts: Date.now(), flows, unpriced: 0 };
+  return { flows, unpriced: 0 };
 }
 
 export function invalidateExternalFlowCache() { cache = null; }

@@ -196,6 +196,30 @@ describe('buildAiContext — tahvil vadesi', () => {
     expect(ctx.anomalies.some(x => x.startsWith('TAHVIL vadesi 2026-10-10 — 18 gün kaldı'))).toBe(true);
   });
 
+  it('manuel fiyat bugün güncellendiyse price_history sabit kalsa da bayat uyarısı yok', async () => {
+    const E = 48, U = 41;
+    const days: string[] = [];
+    for (let d = new Date('2026-11-15T00:00:00Z'); d <= new Date('2026-12-28T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+    const snapshots = days.map(day => ({ snapshot_date: day, total_value: 100_000 * E, total_investment: 50_000 * E, created_at: `${day}T18:00:00Z` }));
+    const rate = (r: number) => days.map(day => ({ day, rate: r }));
+    const price_history = days.map(day => ({ symbol: 'REVOLUT-ROBO', price: 6722, recorded_at: `${day}T18:00:00Z` }));
+    const supabase = fakeSupabase({
+      portfolio_snapshots: snapshots,
+      exchange_rates_daily: [
+        ...rate(E).map(r => ({ ...r, from_currency: 'EUR', to_currency: 'TRY', source: 'api' })),
+        ...rate(U).map(r => ({ ...r, from_currency: 'USD', to_currency: 'TRY', source: 'api' })),
+      ],
+      transactions: [], cash_transactions: [], salary_withdrawals: [], income_records: [], daily_reports: [],
+      holdings: [
+        { id: 1, symbol: 'V3YL', asset_type: 'stock', currency: 'EUR', quantity: 1, current_price: 90_000, purchase_price: 90_000, created_at: '2026-01-01' },
+        { id: 2, symbol: 'REVOLUT-ROBO', asset_type: 'stock', currency: 'EUR', quantity: 1.29, current_price: 6735, purchase_price: 6215, created_at: '2026-01-01', manual_price: true, manual_price_updated_at: '2026-12-29T00:40:19Z' },
+      ],
+      cash_balances: [], price_history,
+    });
+    const ctx = await buildAiContext(supabase, '2026-12-29', new Date('2026-12-29T12:00:00Z'));
+    expect(ctx.anomalies.some(a => a.startsWith('REVOLUT-ROBO'))).toBe(false);
+  });
+
   it('vadesi uzak ya da boş olan pozisyon anomali üretmez', async () => {
     const uzak = await buildAiContext(vadeFixture('2027-03-25'), '2026-09-22', new Date('2026-09-22T10:00:00Z'));
     expect(uzak.anomalies.some(x => x.includes('TAHVIL vadesi'))).toBe(false);

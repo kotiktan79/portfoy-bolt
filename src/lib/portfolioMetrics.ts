@@ -12,6 +12,7 @@
 import { Holding } from './supabase';
 import { FxRates, getFxRatesFromHoldings, holdingValueTRY, holdingCostTRY } from './fx';
 import { isClosedHolding } from './openPosition';
+import { forecastPassiveYearlyUSD } from '../services/dividendForecastService';
 
 // ============================================================
 // TYPES
@@ -398,42 +399,12 @@ export function computeIntradayChange(
 // PASSIVE YEARLY INCOME (yıllık beklenen dividend/coupon, USD)
 // ============================================================
 
-// Holding bazlı yıllık temettü/kupon getirisi (GERÇEKÇİ, 2026-06).
-// BIST: TOASO 6.45% / SAHOL 3.39% / SISE 2.2% / EREGL ~1.1% araştırma; gerisi makul
-// tahmin (Türk temettüsü yıllık değişir). Yabancı: V3YL ~1.4% (eskiden hatalı 4.5%
-// yazılıydı), JNJ ~3%, ASML ~1%. Tahmindir, yıllık güncellenmeli.
-const YIELD_BY_SYMBOL: Record<string, number> = {
-  // Yabancı hisse / ETF
-  JNJ: 0.03, ASML: 0.01, V3YL: 0.014, KO: 0.03, PG: 0.025, SCHD: 0.035, NESN: 0.03,
-  // Revolut Robo (88% hisse/11% tahvil/1% nakit) → harmanlanmış ~%1,8
-  'REVOLUT-ROBO': 0.018,
-  // USD tahvil / eurobond (kupon getirisi)
-  IB01: 0.043, IBTL: 0.045, JNK: 0.07, HYG: 0.07, TLT: 0.04, SGOV: 0.052, IUSB: 0.04, BND: 0.04,
-  // BIST temettü ödeyenler (2026 ~gerçekçi)
-  TOASO: 0.064, TUPRS: 0.035, SAHOL: 0.034, TCELL: 0.025, SISE: 0.022,
-  BIMAS: 0.02, ENKAI: 0.02, CCOLA: 0.015, EREGL: 0.015, AKSEN: 0.01, ASELS: 0.008,
-  // THYAO/EKGYO temettü ~0 → listede yok (fallback 0)
-};
-function symbolYield(h: Holding): number {
-  if (YIELD_BY_SYMBOL[h.symbol]) return YIELD_BY_SYMBOL[h.symbol];
-  if (h.asset_type === 'eurobond') return 0.04;
-  if (h.asset_type === 'fund') return 0.015; // TEFAS fonları çoğu accumulating → düşük nakit dağıtım
-  return 0;
-}
-
 /**
  * Yıllık beklenen pasif gelir (kupon + dividend), USD bazında.
- * Tek kaynak — HeroDashboard, LivePage hep buradan çağırsın.
+ * Tek kaynak — HeroDashboard, LivePage ve temettü takvimi forecastDividends.
  */
 export function computePassiveYearlyUSD(holdings: Holding[]): number {
-  const m = computePortfolioMetrics(holdings);
-  const fx = m.fxRates;
-  let yearlyTRY = 0;
-  for (const h of holdings.filter(x => x.asset_type !== 'cash' && !isClosedHolding(x))) {
-    const vTRY = holdingValueTRY(h, fx);
-    yearlyTRY += vTRY * symbolYield(h);
-  }
-  return fx.usd > 0 ? yearlyTRY / fx.usd : 0;
+  return forecastPassiveYearlyUSD(holdings);
 }
 
 export function topWinners(holdings: Holding[], limit: number = 5): HoldingMetric[] {

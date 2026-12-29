@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { getCachedUSDRate } from './priceService';
 import { parseInflationDecisions } from '../lib/inflationDecision';
 import { buildEurModel, withdrawnMap, fetchSalaryWithdrawalRows, RELIABLE_FROM, INFLATION_EUR, ROW_CAP, dayInTZ, normalizeInflation, type MonthRow, type EurModel, type EurDaily } from '../lib/eurPnl';
+import { applyOfficialDaily, applyOfficialMonths, buildOfficialPnlBook, type OfficialReportRow } from '../lib/officialPnl';
 import { cashValueTRY, externalCashFlowTRY, snapshotIncludesCash, type CashBal, type CashTx } from '../lib/kasaDailyWealth';
 export type { EurDaily };
 export { RELIABLE_FROM, INFLATION_EUR };
@@ -112,6 +113,16 @@ async function fetchEurModel(): Promise<EurModel> {
     })),
   });
   if (!value.health.ok) console.error(`eurPnl: kur serisi ${value.health.lastEurRateDay}'de bitiyor, snapshot ${value.health.lastSnapDay} — hesap GÜVENİLMEZ`);
+  try {
+    const rows = await fetchAll<OfficialReportRow>('officialReports', () => supabase
+      .from('daily_reports').select('report_date,pnl_eur_day,pnl_eur_mtd')
+      .order('report_date', { ascending: false }));
+    const book = buildOfficialPnlBook(rows);
+    value.daily = applyOfficialDaily(value.daily, book);
+    value.months = applyOfficialMonths(value.months, book);
+  } catch {
+    // Resmi satır yoksa motor rakamı kalır; kapanmış gün uydurulmaz.
+  }
   return value;
 }
 

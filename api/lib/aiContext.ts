@@ -8,6 +8,7 @@ import { loadEurModel, fetchAll, fmtEUR, fmtSignedEUR, monthLabelTR, type EurSum
 import { TARGET_ALLOCATION, allocationClassFor, isHouseMoney, CLASS_LABELS, type AllocationClass } from '../../src/config/portfolioPolicy.js';
 import { POOL_CAP_EUR, MONTHLY_CAP_EUR, SALARY_SAFETY, INFLATION_EUR, summarizeEur } from '../../src/lib/eurPnl.js';
 import { buildWeeklyPlan, euroCashEUR, vwcePriceEUR, instrumentPriceEUR, weeklyPlanCopy } from '../../src/lib/buyPlan.js';
+import { applyOfficialDaily, applyOfficialMonths, buildOfficialPnlBook, type OfficialReportRow } from '../../src/lib/officialPnl.js';
 
 export const AI_RULES = `ROLÜN: portföy AÇIKLAYICISI ve bilgi kaynağısın — portföy YÖNETİCİSİ değilsin.
 YAPACAKLARIN: rakamları açıkla (neden bu ay eksi/artı, hangi varlık ne yaptı), piyasa/haber özetini Türkçe ver,
@@ -28,14 +29,15 @@ type H = {
   id: string | number; symbol: string; asset_type: string; currency: string | null;
   quantity: number; current_price: number; purchase_price: number; maturity_date?: string | null;
   price_notes?: string | null; house_money?: boolean | null;
+  manual_price?: boolean | null; manual_price_updated_at?: string | null;
 };
 
 async function loadOpenHoldings(supabase: SupabaseClient): Promise<H[]> {
-  const withFlag = 'id,symbol,asset_type,currency,quantity,current_price,purchase_price,maturity_date,price_notes,house_money';
+  const withFlag = 'id,symbol,asset_type,currency,quantity,current_price,purchase_price,maturity_date,price_notes,house_money,manual_price,manual_price_updated_at';
   const first = await supabase.from('holdings').select(withFlag).gt('quantity', 0);
   if (!first.error) return (first.data || []) as H[];
   if (!/house_money|column|schema cache/i.test(first.error.message)) throw new Error(`aiContext holdings: ${first.error.message}`);
-  const second = await supabase.from('holdings').select('id,symbol,asset_type,currency,quantity,current_price,purchase_price,maturity_date,price_notes').gt('quantity', 0);
+  const second = await supabase.from('holdings').select('id,symbol,asset_type,currency,quantity,current_price,purchase_price,maturity_date,price_notes,manual_price,manual_price_updated_at').gt('quantity', 0);
   if (second.error) throw new Error(`aiContext holdings: ${second.error.message}`);
   return (second.data || []) as H[];
 }
@@ -82,14 +84,18 @@ export function stalePrices(rows: PriceRow[], now: Date, staleDays = STALE_DAYS)
 export async function buildAiContext(supabase: SupabaseClient, todayStr: string, now: Date = new Date()): Promise<AiContext> {
   const since = new Date(now.getTime() - PRICE_WINDOW_DAYS * 86400000).toISOString();
   const buySince = new Date(now.getTime() - NO_BUY_DAYS * 86400000).toISOString().slice(0, 10);
-  const [model, holdRes, cashRes, phRows, buyRes] = await Promise.all([
+  const [model, holdRes, cashRes, phRows, buyRes, officialRows] = await Promise.all([
     loadEurModel(supabase),
     loadOpenHoldings(supabase),
     supabase.from('cash_balances').select('currency,balance').gt('balance', 0),
     // fetchAll: PostgREST max_rows=1000 tavanı (45 gün × 26 sembol > 1000 satır) — tek .range() kesiyordu
     fetchAll<{ symbol: string; price: number; recorded_at: string }>('price_history', () => supabase.from('price_history').select('symbol,price,recorded_at').gte('recorded_at', since).order('recorded_at', { ascending: true }).order('id', { ascending: true })),
     supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('transaction_type', 'buy').gte('transaction_date', buySince),
+    fetchAll<OfficialReportRow>('daily_reports', () => supabase.from('daily_reports').select('report_date,pnl_eur_day,pnl_eur_mtd').order('report_date', { ascending: false })).catch(() => [] as OfficialReportRow[]),
   ]);
+  const book = buildOfficialPnlBook(officialRows);
+  model.daily = applyOfficialDaily(model.daily, book);
+  model.months = applyOfficialMonths(model.months, book);
   const eur = summarizeEur(model, todayStr.slice(0, 7));
   // Motor boşsa (snapshot/kur yok) uydurma rakam üretme — chat/daily-plan/daily-report bu hatayı yakalayıp "veri yok" der
   if (!eur.asOf || !(eur.eurRate > 0) || !(eur.usdRate > 0)) throw new Error(`EUR motoru: snapshot/kur serisi yok (asOf=${eur.asOf || '—'})`);
@@ -140,6 +146,10 @@ export async function buildAiContext(supabase: SupabaseClient, todayStr: string,
   const stale = stalePrices(phRows, now);
   for (const h of inv) {
     if (h.asset_type === 'currency' || valEUR(h) < 500) continue;
+    if (h.manual_price === true) {
+      const entered = h.manual_price_updated_at ? Date.parse(String(h.manual_price_updated_at)) : NaN;
+      if (Number.isFinite(entered) && (now.getTime() - entered) / 86400000 <= STALE_DAYS) continue;
+    }
     const st = stale.get(h.symbol); if (!st) continue;
     anomalies.push(`${h.symbol} fiyatı ${st.atLeast ? 'en az ' : ''}${st.days} gündür değişmemiş (€${Math.round(valEUR(h)).toLocaleString('de-DE')}) — elle güncelle.`);
   }

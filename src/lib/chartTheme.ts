@@ -15,7 +15,7 @@ export type AssetTypeKey =
 
 // Slot sırası CVD-güvenliği için seçildi (blue→yellow→aqua→orange→violet→green→magenta)
 const ASSET_COLORS: Record<AssetTypeKey, { light: string; dark: string; name: string }> = {
-  stock:     { light: '#2a78d6', dark: '#3987e5', name: 'BIST Hisseleri' },
+  stock:     { light: '#2a78d6', dark: '#3987e5', name: 'Hisse/ETF (global)' },
   commodity: { light: '#eda100', dark: '#c98500', name: 'Emtia (Altın)' },
   currency:  { light: '#1baf7a', dark: '#199e70', name: 'Döviz' },
   crypto:    { light: '#eb6834', dark: '#d95926', name: 'Kripto Para' },
@@ -34,7 +34,25 @@ export function assetColor(assetType: string, isDark: boolean): string {
   return isDark ? slot.dark : slot.light;
 }
 
-export function assetName(assetType: string): string {
+export function isBistStock(h: { symbol?: string | null; currency?: string | null; asset_type?: string | null }): boolean {
+  if (String(h.asset_type || '') !== 'stock') return false;
+  const sym = String(h.symbol || '').toUpperCase();
+  if (sym.endsWith('.IS')) return true;
+  return String(h.currency || '').toUpperCase() === 'TRY';
+}
+
+export function stockMarketLabel(holdings: Array<{ symbol?: string | null; currency?: string | null; asset_type?: string | null; quantity?: number | string | null }>): string {
+  const stocks = holdings.filter(h => String(h.asset_type || '') === 'stock' && Number(h.quantity) > 0);
+  const bist = stocks.some(isBistStock);
+  const global = stocks.some(h => !isBistStock(h));
+  if (bist && !global) return 'BIST Hisseleri';
+  if (global && !bist) return 'Hisse/ETF (global)';
+  if (bist && global) return 'Hisse/ETF';
+  return 'Hisse/ETF (global)';
+}
+
+export function assetName(assetType: string, holdings?: Array<{ symbol?: string | null; currency?: string | null; asset_type?: string | null; quantity?: number | string | null }>): string {
+  if (assetType === 'stock' && holdings) return stockMarketLabel(holdings);
   return (ASSET_COLORS[assetType as AssetTypeKey] || FALLBACK_SLOT).name;
 }
 
