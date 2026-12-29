@@ -34,7 +34,10 @@ describe('Portföy trend grafiği K/Z', () => {
     expect(src.match(/domain=\{showPnL \? undefined : paddedDomain\}/g)?.length).toBe(2);
     expect(src).toContain('yAxisId="pnl"');
     expect(src).toContain('orientation="right"');
-    expect(src).toMatch(/\{showPnL && <YAxis yAxisId="pnl"/);
-    expect(src).toMatch(/\{showPnL && <Bar yAxisId="pnl"/);
+    expect(src).toMatch(/showPnL && \(\s*<YAxis/);
+    expect(src).toContain('ticks={pnlTicks}');
+    expect(src).toContain('fmtNiceAxis');
+    expect(src).toContain('downsampleChartPoints');
+    expect(src).toMatch(/showPnL && \(\s*<Bar/);
   });
 });

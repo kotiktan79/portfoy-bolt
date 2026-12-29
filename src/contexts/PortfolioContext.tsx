@@ -5,12 +5,12 @@ import { holdingValueTRY, holdingCostTRY, getFxRatesFromHoldings, FxRates } from
 import { priceWriteGuard } from '../lib/priceGuard';
 import { isEtfQuoteHolding } from '../lib/etfQuote';
 import { isManualEurValue } from '../lib/manualPrice';
+import { formatLiveTickerUpdate } from '../lib/liveTicker';
 import {
   fetchMultiplePrices,
   isFallbackPrice,
   isPriceRefreshFailed,
   seedFallbackPrices,
-  formatCurrency,
   initializeWebSocketConnection,
   closeWebSocketConnection,
   resetAndReconnectWebSocket,
@@ -211,7 +211,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
       const current = holdingsRef.current.find(h => h.symbol === update.symbol);
       if (!current || (current.current_price === update.price && current.updated_at?.slice(0, 10) === new Date().toISOString().slice(0, 10))) return;
-      setLastUpdate(`${update.symbol}: ${formatCurrency(update.price)} ₺ (${update.source})`);
+      setLastUpdate(formatLiveTickerUpdate(update.symbol, update.price, update.source, current));
 
       setHoldings(prev =>
         prev.map(h =>

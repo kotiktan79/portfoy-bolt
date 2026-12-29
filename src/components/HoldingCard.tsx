@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pencil, Trash2, TrendingUp, TrendingDown, Lock, Wallet, Coins, Banknote, PieChart, Package, Gem, LucideIcon } from 'lucide-react';
 import { Holding } from '../lib/supabase';
 import { fmtQty, fmtPrice } from '../lib/chartTheme';
+import { moneyWithSymbol } from '../lib/moneyDisplay';
 import { formatCurrency, formatPercentage } from '../services/priceService';
 import { BuySellModal } from './BuySellModal';
 import { getCurrencySymbol } from '../services/currencyService';
@@ -91,8 +92,8 @@ export function HoldingCard({ holding, sparklineData, rank, onEdit, onDelete, on
             </div>
             <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">{assetName(holding.symbol, holding.price_notes)}</p>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-lg font-bold tabular-nums text-gray-900 dark:text-white">
-                {fmtPrice(holding.current_price)} {sym}
+              <span className="text-lg font-bold tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                {moneyWithSymbol(fmtPrice(holding.current_price), sym)}
               </span>
               {holding.manual_price && (
                 <Lock size={11} className="text-brand-600" />
@@ -122,14 +123,14 @@ export function HoldingCard({ holding, sparklineData, rank, onEdit, onDelete, on
           </div>
           <div>
             <p className="t-eyebrow !text-[9px]">Alış</p>
-            <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 tabular-nums">
-              {fmtPrice(holding.purchase_price)} {sym}
+            <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 tabular-nums whitespace-nowrap">
+              {moneyWithSymbol(fmtPrice(holding.purchase_price), sym)}
             </p>
           </div>
           <div>
             <p className="t-eyebrow !text-[9px]">Değer</p>
-            <p className="text-xs font-bold text-gray-900 dark:text-white tabular-nums">
-              {formatCurrency(native.value, 0)} {sym}
+            <p className="text-xs font-bold text-gray-900 dark:text-white tabular-nums whitespace-nowrap">
+              {moneyWithSymbol(formatCurrency(native.value, 0), sym)}
             </p>
           </div>
         </div>
@@ -137,8 +138,8 @@ export function HoldingCard({ holding, sparklineData, rank, onEdit, onDelete, on
         <div className="flex items-center justify-between pt-2 mt-1 border-t border-slate-100 dark:border-gray-800">
           <div>
             <p className="t-eyebrow !text-[9px]">K/Z</p>
-            <p className={`text-sm font-bold tabular-nums ${isPositive ? 'text-accent-600 dark:text-accent-400' : 'text-red-600 dark:text-red-400'}`}>
-              {isPositive ? '+' : ''}{formatCurrency(native.pnl, 0)} {sym}
+            <p className={`text-sm font-bold tabular-nums whitespace-nowrap ${isPositive ? 'text-accent-600 dark:text-accent-400' : 'text-red-600 dark:text-red-400'}`}>
+              {isPositive ? '+' : ''}{moneyWithSymbol(formatCurrency(native.pnl, 0), sym)}
             </p>
           </div>
           <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
