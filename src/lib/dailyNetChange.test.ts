@@ -36,4 +36,9 @@ describe('günlük sunum grupları mevcut hesapları korur', () => {
     const r = officialDailyChange({ report_date: '2026-12-04', pnl_eur_day: -749 })!;
     expect(dailyChangeDisplay(r, null)).toEqual({ marketEUR: -749, flowEUR: null, correctionEUR: 0, totalEUR: -749 });
   });
+  it('resmi kip canlı dökümdeki sahte düzeltmeyi yok sayar', () => {
+    const r = officialDailyChange({ report_date: '2026-12-28', pnl_eur_day: 20.62, wealth_eur: 142190.91 })!;
+    const mixed = { rows: [], fxEUR: 0, gapEUR: 0, flowEUR: 0, correctionEUR: -142190.91, totalEUR: -142190.91 };
+    expect(dailyChangeDisplay(r, mixed)).toEqual({ marketEUR: 20.62, flowEUR: null, correctionEUR: 0, totalEUR: 20.62 });
+  });
 });

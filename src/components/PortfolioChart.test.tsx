@@ -31,6 +31,10 @@ describe('Portföy trend grafiği K/Z', () => {
   it('Alan, Çizgi ve Çubuk tiplerinde K/Z serisi ve eksen geri dönüşü vardır', () => {
     const src = readFileSync('src/components/PortfolioChart.tsx', 'utf8');
     expect(src.match(/showPnL &&/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(src.match(/domain=\{showPnL \? undefined : paddedDomain\}/g)?.length).toBe(3);
+    expect(src.match(/domain=\{showPnL \? undefined : paddedDomain\}/g)?.length).toBe(2);
+    expect(src).toContain('yAxisId="pnl"');
+    expect(src).toContain('orientation="right"');
+    expect(src).toMatch(/\{showPnL && <YAxis yAxisId="pnl"/);
+    expect(src).toMatch(/\{showPnL && <Bar yAxisId="pnl"/);
   });
 });

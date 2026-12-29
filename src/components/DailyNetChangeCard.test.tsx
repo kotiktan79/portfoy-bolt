@@ -12,7 +12,7 @@ vi.mock('../services/dailyNetChangeService', () => ({ loadDailyChangeBasis: vi.f
 import { loadDailyChangeBasis, loadDailyKasaBasis } from '../services/dailyNetChangeService';
 const basis = { report: { report_date: '2026-11-09', pnl_eur_day: -372.87, wealth_eur: 10000 },
   snap: { v: 500000, d: '2026-11-08', at: '2026-11-08T18:00:00Z', eurRate: 50 }, prevPrices: [] };
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.mocked(loadDailyKasaBasis).mockReset().mockResolvedValue(null); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.mocked(loadDailyKasaBasis).mockReset().mockResolvedValue(null); vi.mocked(getDailyBreakdownFlowEUR).mockReset().mockResolvedValue(0); });
 describe('günlük net değişim kaynağı', () => {
   it('kapanmış günde fiyat/kur farkı yerine resmi -372,87 gösterir', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-09T19:00:00Z'));
@@ -56,15 +56,58 @@ describe('günlük net değişim kaynağı', () => {
     expect(screen.getByText('Fark (kayıt/fiyat zamanı)').parentElement?.textContent).toContain(formatted(old.gapEUR));
     expect(screen.getByText('Toplam').parentElement?.textContent).toContain(formatted(old.totalEUR));
   });
-  it('resmi kapanışta da snapshot varsa akışı hesaplar ve dökümü gösterir', async () => {
+  it('resmi kapanışta canlı döküm ve sahte düzeltme göstermez; resmi gün rakamı kalır', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-09T19:00:00Z'));
     vi.mocked(loadDailyChangeBasis).mockResolvedValue(basis);
-    vi.mocked(getDailyBreakdownFlowEUR).mockClear().mockResolvedValueOnce(1000);
     render(<DailyNetChangeCard holdings={salaryHoldings} />);
-    expect(await screen.findByText('Yeni alım / kasadan aktarım (kâr değil)')).toBeInTheDocument();
-    expect(getDailyBreakdownFlowEUR).toHaveBeenCalledWith(salaryHoldings, basis.snap.at);
-    expect(screen.getByText('Nereden geldi? (canlı)')).toBeInTheDocument();
-    expect(screen.getByText('−€372,87')).toBeInTheDocument();
+    expect(await screen.findByText('−€372,87')).toBeInTheDocument();
+    expect(screen.getByText(/resmi kapanış/)).toBeInTheDocument();
+    expect(screen.queryByText('Nereden geldi? (canlı)')).toBeNull();
+    expect(screen.queryByText(/Veri düzeltmesi/)).toBeNull();
+    expect(getDailyBreakdownFlowEUR).not.toHaveBeenCalled();
+  });
+
+  it('holdings boşken resmi kapanış + eksi servet düzeltmesi göstermez', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-29T10:00:00Z'));
+    vi.mocked(loadDailyChangeBasis).mockResolvedValue({
+      report: { report_date: '2026-12-28', pnl_eur_day: 20.62, wealth_eur: 142190.91 },
+      snap: { v: 142190.91 * 55, d: '2026-12-28', at: '2026-12-28T18:00:00Z', eurRate: 55 },
+      prevPrices: [],
+    });
+    render(<DailyNetChangeCard holdings={[]} variant="home" />);
+    expect(await screen.findByText('hesaplanıyor…')).toBeInTheDocument();
+    expect(screen.getByText('Kapanış verisi bekleniyor')).toBeInTheDocument();
+    expect(screen.queryByText(/142\.191/)).toBeNull();
+    expect(screen.queryByText(/\+€20,62/)).toBeNull();
+    expect(screen.queryByText(/resmi kapanış/)).toBeNull();
+    expect(screen.queryByLabelText('Piyasa kâr/zararı tutarı')).toBeNull();
+  });
+
+  it('holdings yüklenince tahmini kipe geçer, resmi yedek karışmaz', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-29T10:00:00Z'));
+    const eur = 55;
+    const holdings = [
+      { id: 'e', symbol: 'EURO', asset_type: 'currency', currency: 'TRY', quantity: 1000, current_price: eur, purchase_price: eur, created_at: '2026-01-01', updated_at: '2026-12-29' },
+      { id: 'v', symbol: 'VWCE', asset_type: 'stock', currency: 'EUR', quantity: 10, current_price: 170, purchase_price: 170, created_at: '2026-01-01', updated_at: '2026-12-29' },
+    ] as Holding[];
+    const prevTRY = 1000 * eur + 10 * 170 * eur;
+    vi.mocked(loadDailyChangeBasis).mockResolvedValue({
+      report: { report_date: '2026-12-28', pnl_eur_day: 20.62, wealth_eur: 142190.91 },
+      snap: { v: prevTRY, d: '2026-12-28', at: '2026-12-28T18:00:00Z', eurRate: eur },
+      prevPrices: [
+        { holding_id: 'e', symbol: 'EURO', price: eur, recorded_at: '2026-12-28T18:00:00Z' },
+        { holding_id: 'v', symbol: 'VWCE', price: 170, recorded_at: '2026-12-28T18:00:00Z' },
+      ],
+    });
+    vi.mocked(loadDailyKasaBasis).mockResolvedValue({ nowTRY: 0, prevTRY: 0, flowTRY: 0, fxEUR: 0, prev: [], now: [], missing: [] });
+    const { rerender } = render(<DailyNetChangeCard holdings={[]} variant="home" />);
+    expect(screen.getByText('hesaplanıyor…')).toBeInTheDocument();
+    rerender(<DailyNetChangeCard holdings={holdings} variant="home" />);
+    expect(await screen.findByText(/Tahmini/)).toBeInTheDocument();
+    expect(screen.queryByText(/142\.191/)).toBeNull();
+    expect(screen.queryByText(/resmi kapanış/)).toBeNull();
   });
   it('altın satırı 8 Aralık kapanışında tek net euro gösterir', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

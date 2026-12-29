@@ -91,12 +91,13 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
           <BarChart data={chartData} barGap={2}>
             <CartesianGrid vertical={false} stroke={chrome.grid} />
             <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={showPnL ? undefined : paddedDomain} />
+            <YAxis yAxisId="value" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={paddedDomain} />
+            {showPnL && <YAxis yAxisId="pnl" orientation="right" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} />}
             <Tooltip content={<CustomTooltip />} />
             <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
-            <Bar dataKey="value" fill="#6366f1" name={valueLabel} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="investment" fill={chrome.neutralLine} name={investLabel} radius={[4, 4, 0, 0]} />
-            {showPnL && <Bar dataKey="pnl" fill={chrome.positive} name="Kar/Zarar" radius={[4, 4, 0, 0]} />}
+            <Bar yAxisId="value" dataKey="value" fill="#6366f1" name={valueLabel} radius={[4, 4, 0, 0]} />
+            <Bar yAxisId="value" dataKey="investment" fill={chrome.neutralLine} name={investLabel} radius={[4, 4, 0, 0]} />
+            {showPnL && <Bar yAxisId="pnl" dataKey="pnl" fill={chrome.positive} name="Kar/Zarar" radius={[4, 4, 0, 0]} />}
             <Brush {...brushProps} />
           </BarChart>
         </ResponsiveContainer>

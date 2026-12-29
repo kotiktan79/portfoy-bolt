@@ -395,7 +395,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       })));
       setStalePriceSymbols(holdingsToAutoUpdate.filter(h => {
         const px = prices[h.symbol];
-        return !px || isFallbackPrice(h.symbol, px) || isPriceRefreshFailed(h.symbol);
+        // Rozet yalnız gerçek yenileme başarısızlığına bakar. isFallbackPrice
+        // DB yazımını korur; değişmeyen başarılı kotasyonu bayat saymaz.
+        return !px || isPriceRefreshFailed(h.symbol);
       }).map(h => h.symbol));
 
       // Build the latest holdings snapshot for PnL calculation
