@@ -10,6 +10,7 @@ import { displayCurrency, nativeUnrealized } from '../lib/holdingPnl';
 import { ASSET_TYPE_LABELS } from '../constants/assetTypes';
 import { effectiveAssetType } from '../config/portfolioPolicy';
 import { assetColor, fmtQty, fmtPrice } from '../lib/chartTheme';
+import { moneyWithSymbol } from '../lib/moneyDisplay';
 import { assetName } from '../lib/assetNames';
 import { StaleBadge } from './StaleBadge';
 import { holdingPriceDay, isHoldingPriceOld } from '../lib/freshness';
@@ -93,16 +94,16 @@ export const HoldingRow = memo(function HoldingRow({ holding, stalePrice, onEdit
               {holding.symbol !== 'TRY' ? (
                 <>
                   <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white">1 {holding.symbol}</span>
-                  <span className="text-[10px] md:text-xs text-brand-600">= {cashTRYRate.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ₺</span>
+                  <span className="text-[10px] md:text-xs text-brand-600 whitespace-nowrap">= {moneyWithSymbol(cashTRYRate.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }), '₺')}</span>
                 </>
               ) : (
-                <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white">1 ₺</span>
+                <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white whitespace-nowrap">{moneyWithSymbol('1', '₺')}</span>
               )}
             </div>
           </td>
           <td className="px-3 md:px-5 py-3 md:py-4 text-right hidden lg:table-cell">
             <div className="flex flex-col items-end">
-              <span className="font-bold text-sm text-gray-900 dark:text-white">{tryValue.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺</span>
+              <span className="font-bold text-sm text-gray-900 dark:text-white whitespace-nowrap">{moneyWithSymbol(tryValue.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), '₺')}</span>
               {holding.symbol !== 'TRY' && (
                 <span className="text-xs text-brand-500">${formatCurrencyUSD(tryValue, usdRate)}</span>
               )}
@@ -168,8 +169,8 @@ export const HoldingRow = memo(function HoldingRow({ holding, stalePrice, onEdit
           <div className="flex items-center justify-end gap-1 md:gap-2">
             <div className="flex flex-col items-end">
               <div className="flex items-center gap-1">
-                <span className="font-semibold text-xs md:text-sm tabular-nums text-gray-900 dark:text-white">
-                  {fmtPrice(holding.current_price)} {sym}
+                <span className="font-semibold text-xs md:text-sm tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                  {moneyWithSymbol(fmtPrice(holding.current_price), sym)}
                 </span>
                 {holding.manual_price && (
                   <Lock size={10} className="text-brand-600 md:hidden" />
@@ -207,8 +208,8 @@ export const HoldingRow = memo(function HoldingRow({ holding, stalePrice, onEdit
         {/* Toplam Deger - hidden on mobile */}
         <td className="px-3 md:px-5 py-3 md:py-4 text-right hidden lg:table-cell">
           <div className="flex flex-col items-end">
-            <span className="font-bold text-sm text-gray-900 dark:text-white">
-              {formatCurrency(native.value)} {sym}
+            <span className="font-bold text-sm text-gray-900 dark:text-white whitespace-nowrap">
+              {moneyWithSymbol(formatCurrency(native.value), sym)}
             </span>
             {ccy === 'TRY' && (
               <span className="text-xs text-brand-600 dark:text-brand-400">
@@ -220,8 +221,8 @@ export const HoldingRow = memo(function HoldingRow({ holding, stalePrice, onEdit
         {/* K/Z */}
         <td className="px-3 md:px-5 py-3 md:py-4 text-right">
           <div className="flex flex-col items-end">
-            <span className={`font-bold text-xs md:text-sm tabular-nums ${isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-              {isPositive ? '+' : ''}{formatCurrency(native.pnl)} {sym}
+            <span className={`font-bold text-xs md:text-sm tabular-nums whitespace-nowrap ${isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+              {isPositive ? '+' : ''}{moneyWithSymbol(formatCurrency(native.pnl), sym)}
             </span>
             <span className={`text-[10px] md:text-xs font-semibold tabular-nums ${isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
               {formatPercentage(native.pnlPercent)}

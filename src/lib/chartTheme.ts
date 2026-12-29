@@ -124,3 +124,71 @@ export const paddedDomain: [(dataMin: number) => number, (dataMax: number) => nu
 export const fmtEUR0 = (n: number) => '€' + Math.round(n).toLocaleString('de-DE');
 export const fmtSignedEUR0 = (n: number) => (n >= 0 ? '+' : '−') + fmtEUR0(Math.abs(n));
 export const fmtAxisEUR = (n: number) => Math.abs(n) >= 1e6 ? '€' + (n / 1e6).toFixed(1) + 'M' : Math.abs(n) >= 1e3 ? '€' + (n / 1e3).toFixed(0) + 'K' : '€' + Math.round(n);
+
+/** 1-2-2.5-5-10 adımıyla yuvarlak, eşit aralıklı eksen tikleri. */
+export function niceTicks(min: number, max: number, targetCount = 5): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0];
+  let lo = Math.min(min, max);
+  let hi = Math.max(min, max);
+  if (lo === hi) {
+    const pad = Math.abs(lo) * 0.1 || 1;
+    lo -= pad;
+    hi += pad;
+  }
+  const rawStep = (hi - lo) / Math.max(1, targetCount - 1);
+  const mag = 10 ** Math.floor(Math.log10(rawStep || 1));
+  const residual = rawStep / mag;
+  const niceResidual = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 2.5 ? 2.5 : residual <= 5 ? 5 : 10;
+  const step = niceResidual * mag;
+  const niceMin = Math.floor(lo / step) * step;
+  const niceMax = Math.ceil(hi / step) * step;
+  const ticks: number[] = [];
+  for (let v = niceMin; v <= niceMax + step / 2; v += step) {
+    ticks.push(Number(v.toPrecision(12)));
+  }
+  return ticks.length ? ticks : [0];
+}
+
+function axisScale(absMax: number): { scale: number; suffix: string } {
+  if (absMax >= 1_000_000) return { scale: 1_000_000, suffix: 'M' };
+  if (absMax >= 10_000) return { scale: 1_000, suffix: 'K' };
+  return { scale: 1, suffix: '' };
+}
+
+function decimalsForTicks(ticks: number[], scale: number): number {
+  if (scale === 1) return 0;
+  const needs = ticks.some((t) => {
+    const scaled = Math.abs(t) / scale;
+    return Math.abs(scaled - Math.round(scaled)) > 1e-8;
+  });
+  return needs ? 1 : 0;
+}
+
+/** Tik kümesine göre tutarlı eksen etiketi: işaret sembolden önce, K/M aynı basamakla. */
+export function fmtNiceAxis(n: number, unit: 'TRY' | 'EUR', ticks: number[] = [n]): string {
+  const absMax = Math.max(0, ...ticks.map((t) => Math.abs(t)), Math.abs(n));
+  const { scale, suffix } = axisScale(absMax);
+  const decimals = decimalsForTicks(ticks.length ? ticks : [n], scale);
+  const locale = unit === 'EUR' ? 'de-DE' : 'tr-TR';
+  const sym = unit === 'EUR' ? '€' : '₺';
+  const sign = n < 0 ? '-' : '';
+  const scaled = Math.abs(n) / scale;
+  const body = scaled.toLocaleString(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return `${sign}${sym}${body}${suffix}`;
+}
+
+/** Dar ekranda çubuklar incelmesin diye seriyi ilk/son noktayı koruyarak seyrekleştirir. */
+export function downsampleChartPoints<T>(points: T[], maxPoints: number): T[] {
+  if (maxPoints < 2 || points.length <= maxPoints) return points;
+  const last = points.length - 1;
+  const out: T[] = [];
+  for (let i = 0; i < maxPoints; i++) {
+    const idx = Math.round((i * last) / (maxPoints - 1));
+    const point = points[idx];
+    if (out[out.length - 1] !== point) out.push(point);
+  }
+  return out;
+}

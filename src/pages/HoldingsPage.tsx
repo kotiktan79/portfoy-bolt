@@ -439,7 +439,7 @@ export default function HoldingsPage() {
               }`} />
               <span>{connectionStatus === 'connected' ? 'Canlı' : connectionStatus === 'connecting' ? 'Bağlanıyor' : connectionStatus === 'error' ? 'Hata' : 'Çevrimdışı'}</span>
             </div>
-            {lastUpdate && <span className="truncate max-w-[200px]">{lastUpdate}</span>}
+            {lastUpdate && <span className="truncate max-w-[240px] whitespace-nowrap">{lastUpdate}</span>}
           </div>
         </div>
       </div>

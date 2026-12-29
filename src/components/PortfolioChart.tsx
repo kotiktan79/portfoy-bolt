@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, Brush } from 'recharts';
 import { format } from 'date-fns';
 import { PortfolioSnapshot } from '../services/analyticsService';
 import { Activity, TrendingUp, BarChart3 } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
-import { chartChrome, fmtAxisTRY, fmtTRY0, fmtAxisEUR, fmtEUR0, paddedDomain } from '../lib/chartTheme';
+import { chartChrome, fmtAxisTRY, fmtTRY0, fmtAxisEUR, fmtEUR0, paddedDomain, downsampleChartPoints, niceTicks, fmtNiceAxis } from '../lib/chartTheme';
+
+const NARROW_CHART_PX = 640;
+const NARROW_BAR_POINTS = 8;
+
+function useNarrowChart() {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < NARROW_CHART_PX);
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < NARROW_CHART_PX);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return narrow;
+}
 
 interface PortfolioChartProps {
   data: PortfolioSnapshot[];
@@ -25,6 +39,7 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
   const [showPnL, setShowPnL] = useState(false);
   const { isDark } = useDarkMode();
   const chrome = chartChrome(isDark);
+  const narrow = useNarrowChart();
   const axisTick = { fontSize: 12, fill: chrome.axis };
   const brushProps = {
     dataKey: 'date', height: 22, stroke: chrome.neutralLine,
@@ -48,6 +63,18 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
       }
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const barData = useMemo(
+    () => (narrow ? downsampleChartPoints(chartData, NARROW_BAR_POINTS) : chartData),
+    [chartData, narrow],
+  );
+  const pnlTicks = useMemo(() => {
+    const values = (chartType === 'bar' ? barData : chartData).map((d) => d.pnl);
+    if (!values.length) return [0];
+    return niceTicks(Math.min(0, ...values), Math.max(0, ...values), narrow ? 4 : 5);
+  }, [barData, chartData, chartType, narrow]);
+  const pnlTickFormatter = (n: number) => fmtNiceAxis(n, unit, pnlTicks);
+  const pnlDomain: [number, number] = [pnlTicks[0] ?? 0, pnlTicks[pnlTicks.length - 1] ?? 0];
 
   interface TooltipItem { dataKey?: string | number; value?: number; payload: { date: string; pnl?: number } }
   const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: TooltipItem[] }) => {
@@ -88,16 +115,45 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
     if (chartType === 'bar') {
       return (
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} barGap={2}>
+          <BarChart
+            data={barData}
+            barGap={narrow ? 1 : 2}
+            barCategoryGap={narrow ? '12%' : '10%'}
+            maxBarSize={narrow ? 18 : undefined}
+          >
             <CartesianGrid vertical={false} stroke={chrome.grid} />
-            <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
-            <YAxis yAxisId="value" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={paddedDomain} />
-            {showPnL && <YAxis yAxisId="pnl" orientation="right" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} />}
+            <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={narrow ? 28 : 24} />
+            <YAxis yAxisId="value" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={narrow ? 52 : 64} domain={paddedDomain} />
+            {showPnL && (
+              <YAxis
+                yAxisId="pnl"
+                orientation="right"
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={pnlTickFormatter}
+                ticks={pnlTicks}
+                domain={pnlDomain}
+                width={narrow ? 52 : 64}
+              />
+            )}
             <Tooltip content={<CustomTooltip />} />
             <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
             <Bar yAxisId="value" dataKey="value" fill="#6366f1" name={valueLabel} radius={[4, 4, 0, 0]} />
             <Bar yAxisId="value" dataKey="investment" fill={chrome.neutralLine} name={investLabel} radius={[4, 4, 0, 0]} />
-            {showPnL && <Bar yAxisId="pnl" dataKey="pnl" fill={chrome.positive} name="Kar/Zarar" radius={[4, 4, 0, 0]} />}
+            {showPnL && (
+              <Bar
+                yAxisId="pnl"
+                dataKey="pnl"
+                fill={chrome.positive}
+                fillOpacity={1}
+                stroke={chrome.positive}
+                strokeWidth={narrow ? 1 : 0}
+                name="Kar/Zarar"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={narrow ? 18 : undefined}
+              />
+            )}
             <Brush {...brushProps} />
           </BarChart>
         </ResponsiveContainer>
