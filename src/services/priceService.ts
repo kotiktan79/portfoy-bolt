@@ -212,6 +212,17 @@ const CACHE_DURATIONS: Record<string, number> = {
 };
 
 const priceCache: { [key: string]: { price: number; timestamp: number; source: string } } = {};
+const refreshFailed = new Set<string>();
+
+/** Son canlı kotasyon alınamadıysa true — eski fiyat sessizce taze sayılmaz. */
+export function isPriceRefreshFailed(symbol: string): boolean {
+  return refreshFailed.has(symbol);
+}
+
+export function resetPriceServiceForTests() {
+  for (const key of Object.keys(priceCache)) delete priceCache[key];
+  refreshFailed.clear();
+}
 
 let usdTryRateCache: { rate: number; timestamp: number } | null = null;
 const USD_RATE_CACHE_MS = 60000;
@@ -410,23 +421,24 @@ export async function fetchEuropeanStockPrice(symbol: string): Promise<number | 
   return null;
 }
 
-// ABD hissesinin ham USD fiyatı (TL'ye çevirmez). Çağıran taraf gerekiyorsa çevirir.
+export function isUsQuotedStock(symbol: string, currency?: string | null): boolean {
+  if (US_STOCKS[symbol]) return true;
+  return String(currency || '').toUpperCase() === 'USD';
+}
+
+// ABD hissesinin ham USD fiyatı (TL'ye çevirmez). Tarayıcı Yahoo'yu CORS yüzünden
+// çağıramaz; sunucu proxy'si type=us kullanır (type=bist JNJ.IS arar, boş döner).
 async function fetchUSStockPrice(symbol: string): Promise<number | null> {
   const ticker = US_STOCKS[symbol] || symbol;
   try {
-    const response = await fetchWithTimeout(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1m&range=1d`,
-      { headers: { 'User-Agent': 'Mozilla/5.0' } },
-      8000
-    );
-    if (!response.ok) return null;
-    const data = await response.json();
-    const usdPrice = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
-    if (!usdPrice) return null;
-    return usdPrice; // USD ham
-  } catch {
-    return null;
-  }
+    const r = await fetchWithTimeout(`/api/price-proxy?type=us&symbols=${encodeURIComponent(ticker)}`, {}, 8000);
+    if (r.ok) {
+      const d = await r.json();
+      const row = d.data?.[ticker] ?? d.data?.[symbol];
+      if (d.success && row?.price) return row.price;
+    }
+  } catch { /* proxy yoksa null — eski fiyat fallback olarak kalır */ }
+  return null;
 }
 
 export async function fetchBISTPrice(symbol: string): Promise<number | null> {
@@ -618,7 +630,7 @@ export function closeWebSocketConnection() {
   }
 }
 
-export async function fetchRealTimePrice(symbol: string, assetType: AssetType): Promise<number> {
+export async function fetchRealTimePrice(symbol: string, assetType: AssetType, currency?: string | null): Promise<number> {
   const now = Date.now();
   const cached = priceCache[symbol];
   const cacheDuration = CACHE_DURATIONS[assetType] || CACHE_DURATIONS['other'];
@@ -649,12 +661,13 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType): 
         else if (symbol === 'XAG' || symbol === 'SILVER' || symbol === 'GUMUS') price = await fetchSilverPrice();
         break;
       case 'stock':
-        if (US_STOCKS[symbol]) {
+        if (isUsQuotedStock(symbol, currency)) {
           price = await fetchUSStockPrice(symbol);
         } else if (EURONEXT_STOCKS[symbol]) {
           price = await fetchEuropeanStockPrice(symbol);
+        } else {
+          price = await fetchBISTPrice(symbol);
         }
-        if (!price) price = await fetchBISTPrice(symbol);
         break;
       case 'fund':
       case 'eurobond':
@@ -671,10 +684,15 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType): 
   }
 
   const finalPrice = (price != null && price > 0) ? price : (FALLBACK_PRICES[symbol] || 0);
-  if (!finalPrice) return 0;
+  if (!finalPrice) {
+    refreshFailed.add(symbol);
+    return 0;
+  }
   // Mark as 'fallback' when no API price was fetched, or when the returned
   // price matches the hardcoded fallback (sub-functions may return fallback values directly)
   const source = (price && price !== FALLBACK_PRICES[symbol]) ? 'api' : 'fallback';
+  if (source === 'api') refreshFailed.delete(symbol);
+  else refreshFailed.add(symbol);
 
   priceCache[symbol] = { price: finalPrice, timestamp: now, source };
 
@@ -692,13 +710,13 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType): 
   return finalPrice;
 }
 
-export async function fetchMultiplePrices(symbols: { symbol: string; assetType: AssetType }[]): Promise<PriceData> {
+export async function fetchMultiplePrices(symbols: { symbol: string; assetType: AssetType; currency?: string | null }[]): Promise<PriceData> {
   const BATCH_TIMEOUT_MS = 15000;
 
   const batchWork = async (): Promise<PriceData> => {
     const prices: PriceData = {};
-    const bistStocks = symbols.filter(s => s.assetType === 'stock' && !EURONEXT_STOCKS[s.symbol] && !US_STOCKS[s.symbol]);
-    const otherAssets = symbols.filter(s => s.assetType !== 'stock' || EURONEXT_STOCKS[s.symbol] || US_STOCKS[s.symbol]);
+    const bistStocks = symbols.filter(s => s.assetType === 'stock' && !EURONEXT_STOCKS[s.symbol] && !isUsQuotedStock(s.symbol, s.currency));
+    const otherAssets = symbols.filter(s => s.assetType !== 'stock' || EURONEXT_STOCKS[s.symbol] || isUsQuotedStock(s.symbol, s.currency));
 
     if (bistStocks.length > 0) {
       // Vercel proxy üzerinden (CORS bypass)
@@ -731,7 +749,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
       const missingSymbols = bistStocks.filter(s => !prices[s.symbol]);
       if (missingSymbols.length > 0) {
         const results = await Promise.allSettled(
-          missingSymbols.map(({ symbol, assetType }) => fetchRealTimePrice(symbol, assetType))
+          missingSymbols.map(({ symbol, assetType, currency }) => fetchRealTimePrice(symbol, assetType, currency))
         );
         missingSymbols.forEach((s, i) => {
           const result = results[i];
@@ -745,7 +763,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
     }
 
     const otherResults = await Promise.allSettled(
-      otherAssets.map(({ symbol, assetType }) => fetchRealTimePrice(symbol, assetType))
+      otherAssets.map(({ symbol, assetType, currency }) => fetchRealTimePrice(symbol, assetType, currency))
     );
     otherAssets.forEach((s, i) => {
       const result = otherResults[i];
@@ -771,6 +789,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
     const fallbackPrices: PriceData = {};
     symbols.forEach(({ symbol }) => {
       fallbackPrices[symbol] = FALLBACK_PRICES[symbol] || 0;
+      refreshFailed.add(symbol);
     });
     return fallbackPrices;
   }

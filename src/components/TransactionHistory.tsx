@@ -2,9 +2,17 @@ import { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Calendar } from 'lucide-react';
 import { Transaction, getAllTransactions } from '../services/transactionService';
 import { formatCurrency } from '../services/priceService';
+import { getCurrencySymbol } from '../services/currencyService';
 import { format } from 'date-fns';
 import { usePortfolio } from '../contexts/PortfolioContext';
 import { transactionAssetLabel } from '../lib/assetNames';
+
+function transactionCurrency(tx: Transaction, holdingCurrency?: string | null): string {
+  const raw = String(tx.currency || holdingCurrency || 'TRY').toUpperCase();
+  if (raw === 'EURO') return 'EUR';
+  if (raw === 'TL') return 'TRY';
+  return raw;
+}
 
 export function TransactionHistory() {
   const { holdings } = usePortfolio();
@@ -52,7 +60,11 @@ export function TransactionHistory() {
     <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
       <h3 className="text-lg font-semibold text-slate-900 mb-4">Son İşlemler</h3>
       <div className="space-y-3">
-        {transactions.map((transaction) => (
+        {transactions.map((transaction) => {
+          const holding = byId.get(transaction.holding_id);
+          const ccy = transactionCurrency(transaction, holding?.currency);
+          const mark = getCurrencySymbol(ccy);
+          return (
           <div
             key={transaction.id}
             className="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors"
@@ -74,7 +86,7 @@ export function TransactionHistory() {
               <div>
                 <p className="font-medium text-slate-900">
                   {(() => {
-                    const label = transactionAssetLabel(byId.get(transaction.holding_id));
+                    const label = transactionAssetLabel(holding);
                     const side = transaction.transaction_type === 'buy' ? 'Alış' : 'Satış';
                     return `${side} · ${label.name}`;
                   })()}
@@ -89,14 +101,15 @@ export function TransactionHistory() {
                 {formatCurrency(transaction.quantity)} adet
               </p>
               <p className="text-sm text-slate-600">
-                {formatCurrency(transaction.price)} ₺ × {transaction.quantity}
+                {formatCurrency(transaction.price)} {mark} × {transaction.quantity}
               </p>
               <p className="text-xs text-slate-500">
-                Toplam: {formatCurrency(transaction.total_amount)} ₺
+                Toplam: {formatCurrency(transaction.total_amount)} {mark}
               </p>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

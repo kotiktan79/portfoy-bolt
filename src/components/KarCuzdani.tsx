@@ -77,7 +77,6 @@ export default function KarCuzdani({ holdings }: Props) {
   // Havuz zaten çekilenler düşülmüş bakiyedir → burada SADECE bu ay çekilenler düşülür (çift sayım yok).
   const poolEur = salary?.poolOutEUR ?? 0;
   const kasa = data?.kasa ?? null;
-  const kasaErr = kasa ? null : 'veri yok';
   const policy: Partial<SalaryPlanInput> = data?.policy ?? {};
   const kasaMoves = data?.kasaMoves ?? [];
   const [moveMsg, setMoveMsg] = useState<string | null>(null);
@@ -314,9 +313,6 @@ export default function KarCuzdani({ holdings }: Props) {
               </p>
             </div>}
           </div>
-          {kasaErr && !kasa && (
-            <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">Kasa kur etkisi okunamadı ({kasaErr}) — panelde görünüyor olabilir, rakamlar ayrışmasın diye burada gizlenmedi.</p>
-          )}
           {kasa && (
             <div className="mt-3 p-2 rounded-lg bg-slate-50 dark:bg-gray-900/40 border border-slate-200 dark:border-gray-700 text-xs">
               <p className="text-slate-500 dark:text-gray-400">

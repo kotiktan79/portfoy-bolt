@@ -57,7 +57,7 @@ export function HomePortfolioTrend({ historicalData }: { historicalData: Portfol
       <div><h3 className="t-h3">Portföy Trendi</h3><p className="t-caption">{chartData.length > 1 ? 'Euro servet, son 30 gün — çizgiler arası = kâr' : 'Son dönemdeki değer değişimi (₺, nominal)'}</p></div>
       <button onClick={() => navigate('/performance')} className="text-xs text-brand-600 dark:text-brand-400 font-semibold hover:underline">Detay →</button>
     </div>
-    <div className="h-72 md:h-64">
+    <div className="h-[24rem] md:h-[22rem]">
       <Suspense fallback={<div className="h-full animate-pulse rounded-xl bg-slate-100 dark:bg-gray-800" />}>
         {chartData.length > 1 || historicalData.length > 0
           ? <PortfolioChart data={chartData.length > 1 ? chartData : historicalData} unit={chartData.length > 1 ? 'EUR' : 'TRY'} type="area" />

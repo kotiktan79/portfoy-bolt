@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Coins, Info } from 'lucide-react';
 import { usePortfolio } from '../contexts/PortfolioContext';
 import { forecastDividends, MonthlyDividend } from '../services/dividendForecastService';
+import { couponScheduleFootnote } from '../lib/incomeSchedule';
 import { formatCurrency } from '../services/priceService';
 import { Card, CardHeader, CardBody } from './ui/Card';
 
@@ -166,7 +167,7 @@ export default function ForwardDividendCalendar() {
           <Info size={10} className="mt-0.5 flex-shrink-0" />
           <span>
             BIST temettü tarihleri yıllık genel patternlere göre hesaplanır. Gerçek ödemeler şirket
-            kararına göre değişebilir. Eurobond için 6 ayda bir Şubat/Ağustos kupon, kripto için
+            kararına göre değişebilir. {couponScheduleFootnote(holdings.map(h => h.symbol))} Kripto için
             sürekli staking varsayılır.
           </span>
         </div>

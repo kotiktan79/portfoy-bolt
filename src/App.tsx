@@ -18,6 +18,7 @@ const ResearchPage = lazy(() => import('./pages/ResearchPage'));
 const ProjectionPage = lazy(() => import('./pages/ProjectionPage'));
 const MeasurePage = lazy(() => import('./pages/MeasurePage'));
 const RomaniaRenovationPage = lazy(() => import('./pages/RomaniaRenovationPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function PageLoader() {
   return (
@@ -67,6 +68,7 @@ function App() {
             <Route path="/projection" element={<SafePage><ProjectionPage /></SafePage>} />
             <Route path="/olcu" element={<SafePage><MeasurePage /></SafePage>} />
             <Route path="/romanya-ev" element={<SafePage><RomaniaRenovationPage /></SafePage>} />
+            <Route path="*" element={<SafePage><NotFoundPage /></SafePage>} />
           </Route>
         </Routes>
       </PortfolioProvider>

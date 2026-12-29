@@ -28,12 +28,13 @@ function TypeDot({ assetType }: { assetType: string }) {
 
 interface HoldingRowProps {
   holding: Holding;
+  stalePrice?: boolean;
   onEdit: (holding: Holding) => void;
   onDelete: (id: string) => void;
   onTransactionComplete: () => void;
 }
 
-export const HoldingRow = memo(function HoldingRow({ holding, onEdit, onDelete, onTransactionComplete }: HoldingRowProps) {
+export const HoldingRow = memo(function HoldingRow({ holding, stalePrice, onEdit, onDelete, onTransactionComplete }: HoldingRowProps) {
   const [showBuyModal, setShowBuyModal] = useState(false);
   const [showSellModal, setShowSellModal] = useState(false);
   const [showPriceUpdateModal, setShowPriceUpdateModal] = useState(false);
@@ -142,7 +143,7 @@ export const HoldingRow = memo(function HoldingRow({ holding, onEdit, onDelete, 
             <span className="font-semibold text-xs md:text-sm text-gray-900 dark:text-white flex flex-wrap items-center gap-1.5">
               <TypeDot assetType={effectiveAssetType(holding.asset_type, holding.symbol)} />
               {holding.symbol}
-              {isHoldingPriceOld(holding, dayInTZ(new Date())) && <StaleBadge kind="price" priceDay={holdingPriceDay(holding)} />}
+              {(stalePrice || isHoldingPriceOld(holding, dayInTZ(new Date()))) && <StaleBadge kind="price" priceDay={holdingPriceDay(holding)} />}
             </span>
             <span className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 pl-[14px]">{assetName(holding.symbol, holding.price_notes)} · {getAssetTypeLabel(holding.asset_type)}</span>
             {holding.price_notes && (

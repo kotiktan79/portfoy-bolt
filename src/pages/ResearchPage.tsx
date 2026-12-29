@@ -201,9 +201,9 @@ export default function ResearchPage() {
                 <h3 className="text-base font-bold text-gray-900 dark:text-white mb-3">Pozisyon Notları <span className="text-xs font-normal text-slate-500">(bilgi, işlem önerisi değil)</span></h3>
                 <div className="space-y-2">
                   {report.content!.per_holding_view!.map((v: any, i: number) => (
-                    <div key={i} className="flex items-start gap-2 p-2 rounded-lg bg-slate-50 dark:bg-gray-900/40">
-                      <span className="font-bold text-sm text-gray-900 dark:text-white w-16 shrink-0">{v.symbol}</span>
-                      <span className="text-xs text-slate-600 dark:text-gray-300 flex-1">{v.view}</span>
+                    <div key={i} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 p-2 rounded-lg bg-slate-50 dark:bg-gray-900/40 min-w-0">
+                      <span className="font-bold text-sm text-gray-900 dark:text-white break-all sm:w-36 sm:shrink-0">{v.symbol}</span>
+                      <span className="text-xs text-slate-600 dark:text-gray-300 flex-1 min-w-0 break-words">{v.view}</span>
                     </div>
                   ))}
                 </div>

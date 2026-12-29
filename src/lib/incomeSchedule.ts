@@ -52,6 +52,29 @@ export function bondCouponCash(spec: BondCouponSpec, quantity: number): number {
   return nominal * spec.couponRate / spec.payMonths.length;
 }
 
+const TR_MONTHS_LONG = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+function couponDateLabel(month: number, day: number): string {
+  return `${day} ${TR_MONTHS_LONG[month - 1] || month}`;
+}
+
+/** Takvim dipnotu: eldeki eurobondların gerçek kupon takviminden üretilir. */
+export function couponScheduleFootnote(symbols: string[]): string {
+  const parts: string[] = [];
+  for (const raw of symbols) {
+    const symbol = String(raw || '').toUpperCase();
+    const spec = BOND_COUPONS[symbol];
+    if (!spec) continue;
+    const dates = spec.payMonths.map((m, i) => couponDateLabel(m, spec.payDays[i] || 1)).join(' ve ');
+    const maturity = spec.maturity
+      ? `, vade ${couponDateLabel(Number(spec.maturity.slice(5, 7)), Number(spec.maturity.slice(8, 10)))} ${spec.maturity.slice(0, 4)}`
+      : '';
+    parts.push(`${symbol} ${dates}${maturity}`);
+  }
+  if (!parts.length) return 'Eurobond kupon tarihleri eldeki tahvilin kendi takvimine göredir.';
+  return `Eurobond kuponları: ${parts.join('; ')}.`;
+}
+
 export function couponDueInMonth(spec: BondCouponSpec, year: number, month: number): boolean {
   if (!spec.payMonths.includes(month)) return false;
   if (!spec.maturity) return true;
