@@ -8,6 +8,7 @@ import { forecastDividends, forecastPassiveYearlyUSD } from '../services/dividen
 import { computePassiveYearlyUSD } from './portfolioMetrics';
 import { assetName, stockMarketLabel } from './chartTheme';
 import { stalePrices } from '../../api/lib/aiContext';
+import { couponScheduleFootnote } from './incomeSchedule';
 import type { Holding } from './supabase';
 import type { MonthRow } from './eurPnl';
 
@@ -139,6 +140,15 @@ describe('bug 7 — kupon ve temettü takvimi', () => {
     const cl = mar.payments.find(p => p.symbol === 'US900123CL22')!;
     expect(cl.amount).toBeCloseTo(2000 * 0.06 / 2 * 51, 0);
     expect(f.months.find(m => m.month === 2)?.payments.some(p => p.symbol.startsWith('US900123'))).toBeFalsy();
+  });
+
+  it('takvim dipnotu Şubat/Ağustos değil gerçek kupon günlerini yazar', () => {
+    const note = couponScheduleFootnote(['US900123CT57', 'US900123CL22']);
+    expect(note).toContain('26 Nisan');
+    expect(note).toContain('26 Ekim');
+    expect(note).toContain('25 Mart');
+    expect(note).toContain('2027');
+    expect(note).not.toMatch(/Şubat\/Ağustos/);
   });
 
   it('Pasif Gelir takvimle aynı yıllık kaynağı kullanır', () => {

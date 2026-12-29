@@ -75,6 +75,19 @@ describe('dailyMovers — bugün en çok yükselen/düşen, euro', () => {
     expect(m.eurDelta! - m.fxEUR!).toBeCloseTo(q * (p1 / u1 - p0 / u0) * (u1 / e1), 4);
   });
 
+  it('manuel fiyatlı ve kapanışı olmayan eurobond veri yok uyarısına düşmez', () => {
+    const ms = computeDailyMovers({
+      holdings: [
+        { symbol: 'US900123CT57', asset_type: 'eurobond', currency: 'USD', quantity: 7, current_price: 1010.83, manual_price: true },
+        { symbol: 'VWCE', asset_type: 'stock', currency: 'EUR', quantity: 10, current_price: 170 },
+      ],
+      closePrices: new Map([['VWCE', 168], ['TR-EUROBOND-2Y', 1000]]),
+      rateNow: rates({ EUR: 56, USD: 50 }), rateClose: rates({ EUR: 55, USD: 50 }), eurNow: 56, eurClose: 55,
+    });
+    expect(ms.map(m => m.symbol)).toEqual(['VWCE']);
+    expect(summarizeMovers(ms).noData).toEqual([]);
+  });
+
   it('portföy payı tabanı yoksa null', () => {
     expect(shareOfPortfolioPct(150, 150_000)).toBeCloseTo(0.1, 9);
     expect(shareOfPortfolioPct(150, 0)).toBeNull();

@@ -917,7 +917,7 @@ export function summarizeEur(model: EurModel, todayYM: string): EurSummary {
 // Eski 'anlık' rakam TL'ydi ve kur şişmesi taşıyordu; bu sürüm euro cetveliyle motorun devamıdır.
 // Snapshot alındığında (18:00 UTC) motorun o günkü gainEUR'üne yakınsar, sonra sıfırdan başlar.
 // ------------------------------------------------------------------------------------
-export interface LiveHolding { symbol?: string; asset_type?: string | null; currency?: string | null; quantity: number | string | null; current_price?: number | string | null; purchase_price?: number | string | null }
+export interface LiveHolding { symbol?: string; asset_type?: string | null; currency?: string | null; quantity: number | string | null; current_price?: number | string | null; purchase_price?: number | string | null; manual_price?: boolean | null }
 export interface LiveGainInput {
   holdings: LiveHolding[];
   usdNow: number; eurNow: number;        // şu anki kurlar (snapshot cron'u ile aynı kaynak: USD/EURO pozisyon fiyatı)

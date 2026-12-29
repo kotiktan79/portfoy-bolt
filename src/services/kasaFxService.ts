@@ -120,11 +120,11 @@ export async function getKasaFx(): Promise<KasaFx | null> {
 
   const [balances, rateRows] = await Promise.all([
     fetchAll<{ currency: string; balance: number }>('kasa', () => supabase
-      .from('cash_balances').select('currency,balance').gt('balance', 0).order('currency', { ascending: true })),
+      .from('cash_balances').select('currency,balance').order('currency', { ascending: true })),
     fetchAll<{ day: string; from_currency: string; rate: number }>('kasaRates', () => supabase
       .from('exchange_rates_daily').select('day,from_currency,rate')
       .eq('to_currency', 'TRY').eq('source', 'api').gte('day', RELIABLE_FROM)     // motorla AYNI başlangıç (hakem 2026-09-27)
-      .order('day', { ascending: true })),
+      .order('day', { ascending: true }).order('from_currency', { ascending: true })),
   ]);
   const value = computeKasaFx(balances, rateRows);
   _cache = { ts: Date.now(), value };

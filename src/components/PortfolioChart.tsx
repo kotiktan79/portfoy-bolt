@@ -91,9 +91,9 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
           <BarChart data={chartData} barGap={2}>
             <CartesianGrid vertical={false} stroke={chrome.grid} />
             <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} />
+            <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={showPnL ? undefined : paddedDomain} />
             <Tooltip content={<CustomTooltip />} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
             <Bar dataKey="value" fill="#6366f1" name={valueLabel} radius={[4, 4, 0, 0]} />
             <Bar dataKey="investment" fill={chrome.neutralLine} name={investLabel} radius={[4, 4, 0, 0]} />
             {showPnL && <Bar dataKey="pnl" fill={chrome.positive} name="Kar/Zarar" radius={[4, 4, 0, 0]} />}
@@ -115,9 +115,9 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
           </defs>
           <CartesianGrid vertical={false} stroke={chrome.grid} />
           <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
-          <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={paddedDomain} />
+          <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={showPnL ? undefined : paddedDomain} />
           <Tooltip content={<CustomTooltip />} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
           <Area
             type="monotone"
             dataKey="value"
@@ -140,6 +140,18 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
             dot={false}
             activeDot={{ r: 4 }}
           />
+          {showPnL && (
+            <Area
+              type="monotone"
+              dataKey="pnl"
+              stroke={chrome.positive}
+              strokeWidth={2}
+              fill="none"
+              name="Kar/Zarar"
+              dot={false}
+              activeDot={{ r: 4 }}
+            />
+          )}
           <Brush {...brushProps} />
         </AreaChart>
       </ResponsiveContainer>
@@ -153,7 +165,7 @@ export function PortfolioChart({ data, type: initialType = 'area', showControls 
           <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
           <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={fmtAxis} width={64} domain={showPnL ? undefined : paddedDomain} />
           <Tooltip content={<CustomTooltip />} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
           <Line
             type="monotone"
             dataKey="value"

@@ -130,10 +130,10 @@ export default function LivePage() {
   }));
 
   return (
-    <div className="fixed inset-0 bg-black text-white overflow-auto font-sans">
+    <div className="fixed inset-0 bg-black text-white overflow-x-hidden overflow-y-auto font-sans">
       {/* Sıcak ışık halkaları (yumuşak hareket) */}
       <motion.div
-        className="absolute -top-40 -right-40 w-[600px] h-[600px] rounded-full bg-gold-500/10 blur-3xl pointer-events-none"
+        className="absolute -top-40 -right-40 w-[600px] h-[600px] max-w-[100vw] rounded-full bg-gold-500/10 blur-3xl pointer-events-none"
         animate={{ x: [0, 40, 0], y: [0, -30, 0] }}
         transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
       />
@@ -148,7 +148,7 @@ export default function LivePage() {
         transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      <div className="relative w-full max-w-[1900px] mx-auto px-3 sm:px-5 md:px-8 lg:px-10 xl:px-14 py-3 sm:py-5 md:py-7 lg:py-8">
+      <div className="relative w-full max-w-[1900px] mx-auto px-3 sm:px-5 md:px-8 lg:px-10 xl:px-14 py-3 sm:py-5 md:py-7 lg:py-8 min-w-0 overflow-x-hidden">
         {/* Üst şerit: tarih · saat · refresh (mobilde sıkıştırılır) */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4 md:mb-6">
           <p className="font-serif text-[10px] sm:text-xs md:text-sm uppercase tracking-[0.25em] md:tracking-[0.3em] text-gold-400/80">
@@ -183,12 +183,12 @@ export default function LivePage() {
           className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-gold-900/40 bg-gradient-to-br from-ink-950 to-ink-900 p-4 sm:p-6 md:p-8 lg:p-10 xl:p-12 mb-3 sm:mb-4 md:mb-5 shadow-2xl"
         >
           <p className="font-serif italic text-xs sm:text-sm md:text-base text-gold-300/60 mb-1 sm:mb-2">— Toplam Varlık —</p>
-          <div className="flex items-end justify-between flex-wrap gap-3 md:gap-4">
+          <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-end md:justify-between md:gap-4 min-w-0">
             <div className="min-w-0 flex-1">
               {/* Akıcı font ölçeği: telefon → TV */}
               <p
-                className="font-sans font-black tabular-nums leading-[0.9] tracking-[-0.04em] text-white whitespace-nowrap"
-                style={{ fontSize: 'clamp(2.5rem, 11vw, 11rem)' }}
+                className="font-sans font-black tabular-nums leading-[0.9] tracking-[-0.04em] text-white break-all"
+                style={{ fontSize: 'clamp(1.75rem, 9vw, 11rem)' }}
               >
                 <span className="text-gold-400 mr-1 sm:mr-2 font-bold">₺</span>
                 <AnimatedNumber value={grandTotal} format={fmtTRY} />
@@ -210,7 +210,7 @@ export default function LivePage() {
               key={isPos ? 'pos' : 'neg'}
               initial={{ scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className={`inline-flex flex-col items-end gap-0.5 sm:gap-1 px-3 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 rounded-xl md:rounded-2xl border-2 flex-shrink-0 ${
+              className={`inline-flex flex-col items-start md:items-end gap-0.5 sm:gap-1 px-3 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 rounded-xl md:rounded-2xl border-2 w-full md:w-auto max-w-full ${
                 liveIsPos ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-rose-500/50 bg-rose-500/10'
               }`}
               title="Anlık: son kapanıştan (snapshot) şu ana, canlı fiyatlarla — euro; para giriş/çıkışı ve kur farkı hariç"
@@ -226,7 +226,7 @@ export default function LivePage() {
                 className={`tabular-nums ${liveIsPos ? 'text-emerald-300' : 'text-rose-300'}`}
                 style={{ fontSize: 'clamp(0.7rem, 1vw, 1rem)' }}
               >
-                {live ? `${liveIsPos ? '+' : '−'}€${fmtUSD(Math.abs(liveGain))} anlık (${live.sinceDate.slice(5).replace('-', '/')} kapanışından beri)` : (eurState === 'error' ? 'veri yüklenemedi' : 'hesaplanıyor…')}
+                <span className="break-words">{live ? `${liveIsPos ? '+' : '−'}€${fmtUSD(Math.abs(liveGain))} anlık (${live.sinceDate.slice(5).replace('-', '/')} kapanışından beri)` : (eurState === 'error' ? 'veri yüklenemedi' : 'hesaplanıyor…')}</span>
               </span>
             </motion.div>
           </div>
@@ -314,9 +314,9 @@ export default function LivePage() {
         </div>
 
         {/* Top movers — kazananlar / kaybedenler */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 min-w-0">
           {/* Kazananlar */}
-          <div className="rounded-2xl border border-emerald-900/40 bg-ink-950/60 p-5">
+          <div className="rounded-2xl border border-emerald-900/40 bg-ink-950/60 p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-emerald-900/30">
               <p className="font-serif italic text-base text-emerald-300/80">En İyi Pozisyonlar</p>
               <span className="text-xs text-emerald-500/50 uppercase tracking-wider">Top 5</span>
@@ -329,13 +329,13 @@ export default function LivePage() {
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className="flex items-center gap-3 py-1.5"
+                    className="flex items-center gap-2 sm:gap-3 py-1.5 min-w-0"
                   >
-                    <span className="font-serif italic text-sm text-emerald-500/40 w-5">{i + 1}.</span>
-                    <span className="font-bold text-white w-20">{h.holding.symbol}</span>
-                    <span className="text-xs text-gold-200/40 flex-1 truncate">{h.holding.asset_type}</span>
-                    <span className="text-sm font-semibold text-gold-100/70 tabular-nums">₺{fmtTRY(h.valueTRY)}</span>
-                    <span className="font-sans font-black text-emerald-400 tabular-nums w-20 text-right">+{h.pnlPct.toFixed(1)}%</span>
+                    <span className="font-serif italic text-sm text-emerald-500/40 w-5 shrink-0">{i + 1}.</span>
+                    <span className="font-bold text-white min-w-0 max-w-[9.5rem] sm:max-w-none sm:w-28 shrink break-all text-xs sm:text-sm">{h.holding.symbol}</span>
+                    <span className="text-xs text-gold-200/40 flex-1 min-w-0 truncate">{h.holding.asset_type}</span>
+                    <span className="text-sm font-semibold text-gold-100/70 tabular-nums shrink-0">₺{fmtTRY(h.valueTRY)}</span>
+                    <span className="font-sans font-black text-emerald-400 tabular-nums w-14 sm:w-20 text-right shrink-0">+{h.pnlPct.toFixed(1)}%</span>
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -343,7 +343,7 @@ export default function LivePage() {
           </div>
 
           {/* Kaybedenler */}
-          <div className="rounded-2xl border border-rose-900/40 bg-ink-950/60 p-5">
+          <div className="rounded-2xl border border-rose-900/40 bg-ink-950/60 p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-rose-900/30">
               <p className="font-serif italic text-base text-rose-300/80">En Kötü Pozisyonlar</p>
               <span className="text-xs text-rose-500/50 uppercase tracking-wider">Top 5</span>
@@ -361,13 +361,13 @@ export default function LivePage() {
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.05 }}
-                      className="flex items-center gap-3 py-1.5"
+                      className="flex items-center gap-2 sm:gap-3 py-1.5 min-w-0"
                     >
-                      <span className="font-serif italic text-sm text-rose-500/40 w-5">{i + 1}.</span>
-                      <span className="font-bold text-white w-20">{h.holding.symbol}</span>
-                      <span className="text-xs text-gold-200/40 flex-1 truncate">{h.holding.asset_type}</span>
-                      <span className="text-sm font-semibold text-gold-100/70 tabular-nums">₺{fmtTRY(h.valueTRY)}</span>
-                      <span className="font-sans font-black text-rose-400 tabular-nums w-20 text-right">{h.pnlPct.toFixed(1)}%</span>
+                      <span className="font-serif italic text-sm text-rose-500/40 w-5 shrink-0">{i + 1}.</span>
+                      <span className="font-bold text-white min-w-0 max-w-[9.5rem] sm:max-w-none sm:w-28 shrink break-all text-xs sm:text-sm">{h.holding.symbol}</span>
+                      <span className="text-xs text-gold-200/40 flex-1 min-w-0 truncate">{h.holding.asset_type}</span>
+                      <span className="text-sm font-semibold text-gold-100/70 tabular-nums shrink-0">₺{fmtTRY(h.valueTRY)}</span>
+                      <span className="font-sans font-black text-rose-400 tabular-nums w-14 sm:w-20 text-right shrink-0">{h.pnlPct.toFixed(1)}%</span>
                     </motion.div>
                   ))}
                 </AnimatePresence>
@@ -377,7 +377,7 @@ export default function LivePage() {
         </div>
 
         {/* Alt durum çubuğu */}
-        <div className="mt-6 flex items-center justify-between text-xs text-gold-200/30">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-gold-200/30">
           <div className="flex items-center gap-2">
             <Wifi size={12} />
             <span>Sunucu bağlantısı aktif</span>

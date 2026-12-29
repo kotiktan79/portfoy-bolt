@@ -63,7 +63,7 @@ export default function HoldingsPage() {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView?.({ block: 'start' });
   }, [location.hash]);
   const {
-    holdings, loading, refreshing,
+    holdings, loading, refreshing, stalePriceSymbols,
     livePnlData, historicalData,
     connectionStatus, lastUpdate,
     totalCashValue, notificationsEnabled, enableNotifications,
@@ -332,6 +332,7 @@ export default function HoldingsPage() {
                             onEdit={setEditingHolding}
                             onDelete={handleDeleteHolding}
                             onTransactionComplete={handleRefresh}
+                            stalePrice={stalePriceSymbols.includes(holding.symbol)}
                           />
                         ));
                       })()}
@@ -354,6 +355,7 @@ export default function HoldingsPage() {
                           <HoldingRow
                             key={holding.id}
                             holding={holding}
+                            stalePrice={stalePriceSymbols.includes(holding.symbol)}
                             onEdit={setEditingHolding}
                             onDelete={handleDeleteHolding}
                             onTransactionComplete={handleRefresh}

@@ -13,6 +13,7 @@ import { fxBasisCurrency, splitPriceAndFx } from './fxBasis.js';
 export interface MoverHolding {
   symbol?: string; asset_type?: string | null; currency?: string | null;
   quantity: number | string | null; current_price?: number | string | null;
+  manual_price?: boolean | null;
 }
 
 export interface DailyMover {
@@ -63,7 +64,13 @@ export function computeDailyMovers(inp: DailyMoversInput): DailyMover[] {
     const valueEUR = cp > 0 && fNow && okEur ? (q * cp * fNow) / inp.eurNow : null;
     const none = (reason: DailyMover['reason']): DailyMover => ({ symbol, assetType, eurDelta: null, pricePct: null, fxEUR: null, valueEUR, reason });
     if (!(cp > 0)) { out.push(none('fiyat-yok')); continue; }
-    if (p0 === undefined || !Number.isFinite(p0) || !(p0 > 0)) { out.push(none('kapanis-yok')); continue; }
+    if (p0 === undefined || !Number.isFinite(p0) || !(p0 > 0)) {
+      // Manuel fiyatlı pozisyonun (ör. US900123CT57) price_history satırı olmayabilir.
+      // Eski sembol TR-EUROBOND-2Y geçmişine bakılmaz; kapanış yoksa uyarı basmadan dışarıda tutulur.
+      if (h.manual_price) continue;
+      out.push(none('kapanis-yok'));
+      continue;
+    }
     if (!fNow || !fThen || !okEur) { out.push(none('kur-yok')); continue; }
     const pricePct = (cp / p0 - 1) * 100;
     if (Math.abs(pricePct) > MAX_DAILY_MOVE_PCT) { out.push(none('supheli')); continue; }

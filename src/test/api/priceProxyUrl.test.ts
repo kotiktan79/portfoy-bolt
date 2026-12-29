@@ -14,4 +14,16 @@ describe('price-proxy WHATWG URL', () => {
       expect(res.json).toHaveBeenCalledWith({ success: true, data: { symbol: '^XU100', series: [{ date: '1970-01-01', value: 12 }] } });
     } finally { vi.unstubAllGlobals(); }
   });
+
+  it('type=us JNJ kotasyonunu Yahoo sembolüyle döner', async () => {
+    const req = { method: 'GET', url: '/api/price-proxy?type=us&symbols=JNJ' };
+    const fetcher = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ quoteResponse: { result: [{ symbol: 'JNJ', regularMarketPrice: 259.13, regularMarketChangePercent: 0 }] } }) }));
+    vi.stubGlobal('fetch', fetcher);
+    const res = { setHeader: vi.fn(), json: vi.fn(), status: vi.fn().mockReturnThis() };
+    try {
+      await handler(req as never, res as never);
+      expect(String(fetcher.mock.calls[0][0])).toContain('symbols=JNJ');
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { JNJ: { price: 259.13, change: 0 } } });
+    } finally { vi.unstubAllGlobals(); }
+  });
 });

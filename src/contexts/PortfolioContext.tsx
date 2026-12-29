@@ -8,6 +8,7 @@ import { isManualEurValue } from '../lib/manualPrice';
 import {
   fetchMultiplePrices,
   isFallbackPrice,
+  isPriceRefreshFailed,
   seedFallbackPrices,
   formatCurrency,
   initializeWebSocketConnection,
@@ -61,6 +62,8 @@ interface PortfolioContextType {
   // Connection
   connectionStatus: ConnectionStatus;
   lastUpdate: string;
+  /** Canlı kotasyon alınamayan semboller — satırda bayat rozet. */
+  stalePriceSymbols: string[];
 
   // Cash
   totalCashValue: number;
@@ -134,6 +137,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [targetAllocations, setTargetAllocations] = useState(getDefaultTargetAllocations());
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [lastUpdate, setLastUpdate] = useState<string>('');
+  const [stalePriceSymbols, setStalePriceSymbols] = useState<string[]>([]);
   const [totalCashValue, setTotalCashValue] = useState(0);
   // null = canlı kur henüz gelmedi. Taban holdings'teki GERÇEK kur; canlı gelince üzerine yazar.
   // Eskiden sabit 46,70 / 46,70×1,08 ile başlıyordu — ikisi de çürük (gerçek 49,13 / 55,31).
@@ -342,6 +346,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       const symbols = holdingsToAutoUpdate.map(h => ({
         symbol: h.symbol,
         assetType: h.asset_type,
+        currency: h.currency,
       }));
 
       const prices = await fetchMultiplePrices(symbols);
@@ -388,6 +393,10 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         if (result.status === 'fulfilled') return result.value;
         return h; // keep original on failure
       })));
+      setStalePriceSymbols(holdingsToAutoUpdate.filter(h => {
+        const px = prices[h.symbol];
+        return !px || isFallbackPrice(h.symbol, px) || isPriceRefreshFailed(h.symbol);
+      }).map(h => h.symbol));
 
       // Build the latest holdings snapshot for PnL calculation
       const updatedForPnl = holdingsToUpdate.map((h, idx) => {
@@ -744,7 +753,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const value: PortfolioContextType = {
     holdings, setHoldings, loading, refreshing,
     pnlData, livePnlData, historicalData,
-    connectionStatus, lastUpdate,
+    connectionStatus, lastUpdate, stalePriceSymbols,
     totalCashValue,
     notificationsEnabled, enableNotifications,
     handleAddHolding, handleUpdateHolding, handleDeleteHolding,
