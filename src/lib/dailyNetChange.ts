@@ -21,8 +21,17 @@ export function officialDailyChange(report: DailyClose | null): DailyNetChange |
     prevDate: report.report_date, estimated: false };
 }
 
-/** Sadece sunum. Resmi kapanışın kârı zaten rapordadır; akış bilinmiyorsa 0 uydurulmaz. */
+/** Sadece sunum. Resmi kapanışın kârı zaten rapordadır; akış bilinmiyorsa 0 uydurulmaz.
+ * Resmi kip canlı dökümü kullanmaz — aksi halde günün tahmini düzeltmesi resmi toplamla karışır. */
 export function dailyChangeDisplay(change: DailyNetChange, breakdown: DailyBreakdown | null | undefined) {
+  if (!change.estimated) {
+    return { marketEUR: change.changeEUR, flowEUR: null, correctionEUR: 0, totalEUR: change.changeEUR };
+  }
   if (breakdown) return groupDailyBreakdown(breakdown);
-  return { marketEUR: change.estimated ? null : change.changeEUR, flowEUR: null, correctionEUR: 0, totalEUR: change.changeEUR };
+  return { marketEUR: null, flowEUR: null, correctionEUR: 0, totalEUR: change.changeEUR };
+}
+
+/** Canlı servet yokken günlük kart rakam üretmez (yükleme / boş holdings). */
+export function currentWealthReady(holdings: { quantity?: number | string | null; current_price?: number | string | null }[], totalValueTRY: number, eurTry: number): boolean {
+  return holdings.length > 0 && totalValueTRY > 0 && eurTry > 0;
 }

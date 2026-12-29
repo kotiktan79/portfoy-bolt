@@ -5,7 +5,7 @@ import { computePortfolioMetrics } from '../lib/portfolioMetrics';
 import { getDailyBreakdownFlowEUR } from '../services/eurPnlService';
 import { dayInTZ } from '../lib/eurPnl';
 import { loadDailyChangeBasis, loadDailyKasaBasis } from '../services/dailyNetChangeService';
-import { dailyNetChange, officialDailyChange, dailyChangeDisplay } from '../lib/dailyNetChange';
+import { dailyNetChange, officialDailyChange, dailyChangeDisplay, currentWealthReady } from '../lib/dailyNetChange';
 import { dailyBreakdown, topWithOthers, closePricesAt, holdingsAtCloseTRY } from '../lib/dailyBreakdown';
 import { snapshotIncludesCash } from '../lib/kasaDailyWealth';
 import { investmentSchedule, ScheduleBuy } from '../lib/investmentSchedule';
@@ -17,12 +17,22 @@ const card = 'rounded-2xl border border-gold-200/60 dark:border-gold-900/40 bg-w
 
 export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' }) {
   const [open, setOpen] = useState(false);
+  const metrics = computePortfolioMetrics(holdings);
+  const wealthReady = currentWealthReady(holdings, metrics.totalValueTRY, metrics.fxRates.eur);
   const resource = useSilentRefresh(async () => {
     const today = dayInTZ(new Date());
     const basis = await loadDailyChangeBasis(today);
     const m = computePortfolioMetrics(holdings);
+    if (!currentWealthReady(holdings, m.totalValueTRY, m.fxRates.eur)) {
+      throw new Error('Portföy değeri bekleniyor.');
+    }
     const { snap, report } = basis;
     const official = officialDailyChange(report);
+    // Bugünün resmi raporu varsa canlı döküm ve tahmini delta karışmaz.
+    if (report?.report_date === today) {
+      if (!official) throw new Error('Günlük değişim okunamadı.');
+      return { r: official, official, b: null, report, today };
+    }
     const cashInClose = snapshotIncludesCash(snap?.d);
     let kasa: Awaited<ReturnType<typeof loadDailyKasaBasis>> = null;
     if (snap?.eurRate) {
@@ -36,21 +46,28 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
     const nowTRY = m.totalValueTRY + (kasa?.nowTRY || 0);
     // Kapanış kasayı içeriyorsa dünkü toplama kasa ikinci kez eklenmez.
     const prevTRY = snap ? (cashInClose ? snap.v : snap.v + (kasa?.prevTRY || 0)) : 0;
-    const r = report?.report_date === today ? official
-      : (snap?.eurRate ? dailyNetChange(nowTRY, prevTRY, m.fxRates.eur, snap.d, snap.eurRate) : null) ?? official;
-    if (!r) throw new Error('Günlük değişim okunamadı.');
+    const estimated = snap?.eurRate ? dailyNetChange(nowTRY, prevTRY, m.fxRates.eur, snap.d, snap.eurRate) : null;
+    // Eksik canlı servet resmi kapanış + boş döküm (−servet düzeltmesi) üretmesin.
+    if (!estimated) {
+      if (!(nowTRY > 0)) throw new Error('Portföy değeri bekleniyor.');
+      if (!official) throw new Error('Günlük değişim okunamadı.');
+      return { r: official, official, b: null, report, today };
+    }
     const closePx = snap && basis.prevPrices ? closePricesAt(basis.prevPrices, snap.at) : {};
     const holdingsClose = snap?.eurRate ? holdingsAtCloseTRY(holdings, closePx, snap.eurRate) : null;
     const flowEUR = kasa ? kasa.flowTRY / m.fxRates.eur : (snap ? await getDailyBreakdownFlowEUR(holdings, snap.at).catch(() => null) : null);
     const b = snap?.eurRate && basis.prevPrices ? dailyBreakdown(holdings, closePx, snap.v, snap.eurRate, flowEUR ?? 0, kasa && holdingsClose != null ? { nowTRY: kasa.nowTRY, prevTRY: kasa.prevTRY, fxEUR: kasa.fxEUR } : null, cashInClose) : null;
-    return { r, official, b, report, today };
-  });
+    return { r: estimated, official, b, report, today };
+  }, wealthReady);
   const { r, official, b, report, today } = resource.data ?? {};
-  const error = resource.error;
-  const display = r ? dailyChangeDisplay(r, b) : null;
+  const waiting = !wealthReady || resource.loading;
+  const error = waiting ? null : resource.error;
+  const display = r ? dailyChangeDisplay(r, r.estimated ? b : null) : null;
   const pos = (r?.changeEUR ?? 0) >= 0;
+  const showBreakdown = !!(r?.estimated && b);
   if (variant === 'home') return <section aria-label="Günlük değişim">
-    <div className="mb-3 text-xs text-slate-500 dark:text-slate-400">{r?.estimated ? `Tahmini · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</div>
+    <div className="mb-3 text-xs text-slate-500 dark:text-slate-400">{waiting ? 'Kapanış verisi bekleniyor' : r?.estimated ? `Tahmini · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</div>
+    {waiting ? <p className="text-sm text-slate-500 dark:text-slate-400">hesaplanıyor…</p> : <>
     <div className="grid grid-cols-2 gap-3 sm:gap-4">
       <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <p className="min-h-10 text-xs text-slate-500 dark:text-slate-400 sm:min-h-0">Piyasa kâr/zararı</p>
@@ -65,13 +82,14 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Veri düzeltmesi (kâr/zarar değil): {sgn(display.correctionEUR)}</p>
     )}
     {r && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Toplam değişim: {r.changeEUR >= 0 ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{display?.flowEUR == null ? ' · Para akışı ayrıntısı yok.' : ''}</p>}
-    {b && <details className="mt-2 text-xs text-slate-500 dark:text-slate-400"><summary className="min-h-11 cursor-pointer py-3">Günlük döküm</summary><Breakdown b={b} open={open} setOpen={setOpen} /></details>}
+    {showBreakdown && <details className="mt-2 text-xs text-slate-500 dark:text-slate-400"><summary className="min-h-11 cursor-pointer py-3">Günlük döküm</summary><Breakdown b={b!} open={open} setOpen={setOpen} /></details>}
+    </>}
   </section>;
   return (
     <div className={card}>
       <div className="text-sm font-semibold text-ink-700 dark:text-gold-100">Günlük net değişim</div>
-      <div className="text-xs text-ink-500 dark:text-gold-200/60">{r?.estimated ? `Tahmini · ${today} · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : 'Kapanış verisi bekleniyor'}</div>
-      {r && display ? (<>
+      <div className="text-xs text-ink-500 dark:text-gold-200/60">{waiting ? 'Kapanış verisi bekleniyor' : r?.estimated ? `Tahmini · ${today} · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : 'Kapanış verisi bekleniyor'}</div>
+      {!waiting && r && display ? (<>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
           <div className="rounded-xl bg-slate-50 dark:bg-ink-800/60 p-3">
             <div className="text-xs font-medium text-ink-600 dark:text-gold-100">Piyasa kâr/zararı</div>
@@ -92,7 +110,7 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
       </>) : <div className="mt-2 text-sm text-ink-500">{error ? 'Günlük değişim okunamadı.' : 'hesaplanıyor…'}</div>}
       {r?.estimated && r.nowEUR != null && r.prevEUR != null && <div className="text-xs text-ink-500 dark:text-gold-200/60 mt-1">Şimdi {eur(r.nowEUR)} · önceki kapanış {eur(r.prevEUR)} (kendi günlerinin kuruyla)</div>}
       {official && r?.estimated && <p className="mt-1 text-xs">Son resmi kapanış ({report?.report_date}): {official.changeEUR < 0 ? '−' : '+'}€{Math.abs(official.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
-      {b && <Breakdown b={b} open={open} setOpen={setOpen} />}
+      {showBreakdown && <Breakdown b={b!} open={open} setOpen={setOpen} />}
     </div>
   );
 }

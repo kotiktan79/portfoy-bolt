@@ -222,16 +222,33 @@ export function isPriceRefreshFailed(symbol: string): boolean {
 export function resetPriceServiceForTests() {
   for (const key of Object.keys(priceCache)) delete priceCache[key];
   refreshFailed.clear();
+  usdTryRateCache = null;
+  eurTryRateCache = null;
+  usdTryLive = false;
+  eurTryLive = false;
 }
 
 let usdTryRateCache: { rate: number; timestamp: number } | null = null;
 const USD_RATE_CACHE_MS = 60000;
+/** Son USD/TRY okuması canlı kaynaktan geldiyse true; havuz yedeği false. */
+let usdTryLive = false;
 
 let eurTryRateCache: { rate: number; timestamp: number } | null = null;
 const EUR_RATE_CACHE_MS = 60000;
+/** Son EUR/TRY okuması canlı kaynaktan geldiyse true; havuz yedeği false. */
+let eurTryLive = false;
+
+function markRefreshOk(symbol: string) {
+  refreshFailed.delete(symbol);
+}
+
+function markRefreshFailed(symbol: string) {
+  refreshFailed.add(symbol);
+}
 
 export async function fetchUSDTRYRate(): Promise<number | null> {
   if (usdTryRateCache && Date.now() - usdTryRateCache.timestamp < USD_RATE_CACHE_MS) {
+    usdTryLive = true;
     return usdTryRateCache.rate;
   }
 
@@ -242,6 +259,7 @@ export async function fetchUSDTRYRate(): Promise<number | null> {
       const d = await r.json();
       if (d.success && d.data?.rate) {
         usdTryRateCache = { rate: d.data.rate, timestamp: Date.now() };
+        usdTryLive = true;
         return d.data.rate;
       }
     }
@@ -260,16 +278,19 @@ async function fetchUSDTRYFromAlternative(): Promise<number | null> {
 
   if (result?.rates?.TRY) {
     usdTryRateCache = { rate: result.rates.TRY, timestamp: Date.now() };
+    usdTryLive = true;
     return result.rates.TRY;
   }
 
   // Buraya düşmek "kur BİLİNMİYOR" demektir. Havuzdaki değer DB'den gelen son GERÇEK kurdur;
   // o da yoksa null — sabit sayı uydurulmaz (bkz. feedback_portfoy_no_hardcoded_fx_fallback).
+  usdTryLive = false;
   return FALLBACK_PRICES['USD'] ?? null;
 }
 
 export async function fetchEURTRYRate(): Promise<number | null> {
   if (eurTryRateCache && Date.now() - eurTryRateCache.timestamp < EUR_RATE_CACHE_MS) {
+    eurTryLive = true;
     return eurTryRateCache.rate;
   }
 
@@ -280,6 +301,7 @@ export async function fetchEURTRYRate(): Promise<number | null> {
       const d = await r.json();
       if (d.success && d.data?.rate) {
         eurTryRateCache = { rate: d.data.rate, timestamp: Date.now() };
+        eurTryLive = true;
         return d.data.rate;
       }
     }
@@ -295,6 +317,7 @@ export async function fetchEURTRYRate(): Promise<number | null> {
 
   if (result?.rates?.TRY) {
     eurTryRateCache = { rate: result.rates.TRY, timestamp: Date.now() };
+    eurTryLive = true;
     return result.rates.TRY;
   }
 
@@ -302,6 +325,7 @@ export async function fetchEURTRYRate(): Promise<number | null> {
   // isFallbackPrice() onu yakalayıp DB'ye yazılmasını engeller (ekranda görünür, kalıcı olmaz).
   // 2026-10-03: ...o da yoksa null. Eski `DEFAULT_USD_TRY_RATE * 1.08` hem çürük hem de yanlış
   // çapraz: 46,70×1,08 = 50,44, gerçek EUR/TRY 55,31 — %9 sapma.
+  eurTryLive = false;
   return FALLBACK_PRICES['EURO'] ?? null;
 }
 
@@ -317,7 +341,7 @@ async function fetchCryptoFromBinance(symbol: string): Promise<number | null> {
   if (!canMakeRequest('binance')) await waitForRateLimit('binance');
 
   if (!shouldUseService('binance')) {
-    return FALLBACK_PRICES[symbol] || null;
+    return null;
   }
 
   try {
@@ -453,7 +477,9 @@ export async function fetchBISTPrice(symbol: string): Promise<number | null> {
     }
   } catch { /* fall through */ }
 
-  return FALLBACK_PRICES[symbol] || null;
+  // Canlı kotasyon yok — çağıran FALLBACK_PRICES'a düşer. Havuz değerini burada
+  // döndürmek başarılı (değişmemiş) kotasyonla ayırt edilemezdi.
+  return null;
 }
 
 let connectionStatus: ConnectionStatus = 'disconnected';
@@ -557,6 +583,7 @@ export function initializeWebSocketConnection(symbols: string[]) {
       };
 
       setCachedPrice(symbol, tryPrice);
+      markRefreshOk(symbol);
 
       // Per-symbol throttle: only notify listeners at most once every 2 seconds
       const lastNotify = wsNotifyThrottle.get(symbol) || 0;
@@ -636,12 +663,16 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType, c
   const cacheDuration = CACHE_DURATIONS[assetType] || CACHE_DURATIONS['other'];
 
   if (cached && now - cached.timestamp < cacheDuration) {
+    // Önbellek okuması önceki başarı/başarısızlık durumunu korur.
+    if (cached.source === 'fallback') markRefreshFailed(symbol);
     return cached.price;
   }
 
   const persistentPrice = getCachedPrice(symbol, cacheDuration);
   if (persistentPrice !== null) {
     priceCache[symbol] = { price: persistentPrice, timestamp: now, source: 'persistent' };
+    // Kalıcı önbellek yalnız canlı kotasyondan yazılır; taze kabul edilir.
+    markRefreshOk(symbol);
     return persistentPrice;
   }
 
@@ -653,8 +684,13 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType, c
         price = await fetchCryptoPrice(symbol);
         break;
       case 'currency':
-        if (symbol === 'USD' || symbol === 'USDC' || symbol === 'USDT' || symbol === 'BUSD' || symbol === 'FDUSD') price = await fetchUSDTRYRate();
-        else if (symbol === 'EURO' || symbol === 'EUR') price = await fetchEURTRYRate();
+        if (symbol === 'USD' || symbol === 'USDC' || symbol === 'USDT' || symbol === 'BUSD' || symbol === 'FDUSD') {
+          const rate = await fetchUSDTRYRate();
+          price = usdTryLive ? rate : null;
+        } else if (symbol === 'EURO' || symbol === 'EUR') {
+          const rate = await fetchEURTRYRate();
+          price = eurTryLive ? rate : null;
+        }
         break;
       case 'commodity':
         if (symbol === 'ALTIN' || symbol === 'GOLD') price = await fetchGoldPrice();
@@ -683,20 +719,21 @@ export async function fetchRealTimePrice(symbol: string, assetType: AssetType, c
     // will use fallback
   }
 
-  const finalPrice = (price != null && price > 0) ? price : (FALLBACK_PRICES[symbol] || 0);
+  const live = price != null && price > 0;
+  const finalPrice = live ? price! : (FALLBACK_PRICES[symbol] || 0);
   if (!finalPrice) {
-    refreshFailed.add(symbol);
+    markRefreshFailed(symbol);
     return 0;
   }
-  // Mark as 'fallback' when no API price was fetched, or when the returned
-  // price matches the hardcoded fallback (sub-functions may return fallback values directly)
-  const source = (price && price !== FALLBACK_PRICES[symbol]) ? 'api' : 'fallback';
-  if (source === 'api') refreshFailed.delete(symbol);
-  else refreshFailed.add(symbol);
+  // Başarı = sağlayıcı gerçek bir kotasyon döndü. Fiyatın DB yedeğine eşit olması
+  // tek başına başarısızlık değildir (değişmeyen JNJ/ALTIN kotasyonu taze kalır).
+  const source = live ? 'api' : 'fallback';
+  if (live) markRefreshOk(symbol);
+  else markRefreshFailed(symbol);
 
   priceCache[symbol] = { price: finalPrice, timestamp: now, source };
 
-  if (price) {
+  if (live) {
     setCachedPrice(symbol, finalPrice);
   }
 
@@ -737,6 +774,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
                 prices[symbol] = price;
                 priceCache[symbol] = { price, timestamp: Date.now(), source: 'api' };
                 setCachedPrice(symbol, price);
+                markRefreshOk(symbol);
                 notifyPriceUpdate({ symbol, price, timestamp: Date.now(), source: 'Yahoo Finance' });
               }
             });
@@ -757,6 +795,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
             prices[s.symbol] = result.value;
           } else {
             prices[s.symbol] = FALLBACK_PRICES[s.symbol] || 0;
+            markRefreshFailed(s.symbol);
           }
         });
       }
@@ -771,6 +810,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
         prices[s.symbol] = result.value;
       } else {
         prices[s.symbol] = FALLBACK_PRICES[s.symbol] || 0;
+        markRefreshFailed(s.symbol);
       }
     });
 
@@ -789,7 +829,7 @@ export async function fetchMultiplePrices(symbols: { symbol: string; assetType: 
     const fallbackPrices: PriceData = {};
     symbols.forEach(({ symbol }) => {
       fallbackPrices[symbol] = FALLBACK_PRICES[symbol] || 0;
-      refreshFailed.add(symbol);
+      markRefreshFailed(symbol);
     });
     return fallbackPrices;
   }
