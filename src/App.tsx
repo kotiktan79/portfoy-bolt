@@ -22,7 +22,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function PageLoader() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-gray-950 p-4">
+    <div className="min-h-screen bg-zinc-50 dark:bg-black p-4">
       <div className="max-w-7xl mx-auto space-y-4">
         <div className="h-10 w-64 rounded-xl bg-slate-200 dark:bg-gray-800 animate-pulse" />
         <div className="h-32 rounded-2xl bg-gradient-to-b from-slate-200 to-slate-100 dark:from-gray-800 dark:to-gray-900 animate-pulse" />
