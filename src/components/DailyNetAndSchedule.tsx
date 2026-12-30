@@ -15,7 +15,7 @@ const eur = (n: number) => `€${Math.round(Math.abs(n)).toLocaleString('tr-TR')
 const trDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 const card = 'rounded-2xl border border-gold-200/60 dark:border-gold-900/40 bg-white/70 dark:bg-ink-900/60 p-4';
 
-export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' }) {
+export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' | 'simple' }) {
   const [open, setOpen] = useState(false);
   const metrics = computePortfolioMetrics(holdings);
   const wealthReady = currentWealthReady(holdings, metrics.totalValueTRY, metrics.fxRates.eur);
@@ -65,6 +65,16 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
   const display = r ? dailyChangeDisplay(r, r.estimated ? b : null) : null;
   const pos = (r?.changeEUR ?? 0) >= 0;
   const showBreakdown = !!(r?.estimated && b);
+  if (variant === 'simple') return <section aria-label="Bugünkü değişim" className="rounded-3xl bg-white px-5 py-4 dark:bg-zinc-900">
+    <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Bugünkü değişim</p>
+    {waiting ? <p className="mt-2 text-3xl font-semibold tabular-nums text-zinc-400">—</p> : r ? <>
+      <p aria-label="Bugünkü değişim tutarı" className={`mt-2 whitespace-nowrap text-3xl font-semibold tracking-tight tabular-nums ${r.changeEUR >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+        {r.changeEUR >= 0 ? '+' : '−'}€{Math.abs(r.changeEUR).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        {r.changePct != null && <span className="ml-2 text-xl">{r.changeEUR >= 0 ? '+' : '−'}%{Math.abs(r.changePct).toFixed(2).replace('.', ',')}</span>}
+      </p>
+      <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{r.estimated ? `Tahmini · ${trDate(r.prevDate)} kapanışına göre` : `${trDate(r.prevDate)} · resmi kapanış`}</p>
+    </> : <p className="mt-2 text-sm text-zinc-500">{error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</p>}
+  </section>;
   if (variant === 'home') return <section aria-label="Günlük değişim">
     <div className="mb-3 text-xs text-slate-500 dark:text-slate-400">{waiting ? 'Kapanış verisi bekleniyor' : r?.estimated ? `Tahmini · ${trDate(r.prevDate)} kapanışına göre` : r ? `${trDate(r.prevDate)} · resmi kapanış` : error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</div>
     {waiting ? <p className="text-sm text-slate-500 dark:text-slate-400">hesaplanıyor…</p> : <>

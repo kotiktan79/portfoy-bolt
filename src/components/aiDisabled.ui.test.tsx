@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DashboardHeader } from './DashboardHeader';
 import MobileBottomNav from './MobileBottomNav';
@@ -65,6 +65,8 @@ describe('yapay zekâ girişleri gizli', () => {
     render(<MobileBottomNav onNavigate={() => {}} currentPage="home" />);
     expect(screen.queryByText('Araştır')).toBeNull();
     expect(screen.getByText('Ana')).toBeTruthy();
+    expect(screen.getByText('Daha fazla')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Daha fazla' }));
     expect(screen.getByText('Ev')).toBeTruthy();
     expect(screen.getByText('Rapor')).toBeTruthy();
   });

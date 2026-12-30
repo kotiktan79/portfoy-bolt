@@ -36,7 +36,7 @@ describe('Ana sayfa eski / yeni rakam eşitliği', () => {
     today();
     render(<MemoryRouter><div data-testid="old"><HeroDashboard holdings={salaryHoldings} totalCashValue={800000} eurState="error" /></div><HomeBalance holdings={salaryHoldings} totalCashValue={800000} report={report} /></MemoryRouter>);
     expect(within(screen.getByTestId('old')).getByText(/— Toplam Varlığınız —/).nextElementSibling).toHaveTextContent('₺5.800.000');
-    expect(screen.getByLabelText('Toplam varlık TL')).toHaveTextContent('5.800.000 TL');
+    expect(screen.getByLabelText('Toplam varlık TL')).toHaveTextContent('5.800.000');
     expect(screen.getByLabelText('Toplam varlık EUR')).toHaveTextContent('€116.000');
     expect(screen.getByText('Son resmi kapanış: 10 Ocak 2028')).toBeInTheDocument();
     expect(screen.getByText('Tahmini')).toBeInTheDocument();

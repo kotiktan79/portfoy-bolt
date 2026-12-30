@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import RomaniaRenovationPage from './RomaniaRenovationPage';
@@ -24,6 +24,7 @@ describe('Romanya Ev Tadilatı ekranı', () => {
   it('alt menüde kendi sekmesi ve rotası vardır', () => {
     const onNavigate = () => {};
     render(<MobileBottomNav currentPage="ev" onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Daha fazla' }));
     expect(screen.getByRole('button', { name: 'Ev' })).toBeInTheDocument();
     const app = readFileSync('src/App.tsx', 'utf8');
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
