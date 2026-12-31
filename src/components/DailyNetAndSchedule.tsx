@@ -15,7 +15,7 @@ const eur = (n: number) => `€${Math.round(Math.abs(n)).toLocaleString('tr-TR')
 const trDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 const card = 'rounded-2xl border border-gold-200/60 dark:border-gold-900/40 bg-white/70 dark:bg-ink-900/60 p-4';
 
-export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' | 'simple' }) {
+export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings: Holding[]; variant?: 'default' | 'home' | 'simple' | 'market' }) {
   const [open, setOpen] = useState(false);
   const metrics = computePortfolioMetrics(holdings);
   const wealthReady = currentWealthReady(holdings, metrics.totalValueTRY, metrics.fxRates.eur);
@@ -65,6 +65,26 @@ export function DailyNetChangeCard({ holdings, variant = 'default' }: { holdings
   const display = r ? dailyChangeDisplay(r, r.estimated ? b : null) : null;
   const pos = (r?.changeEUR ?? 0) >= 0;
   const showBreakdown = !!(r?.estimated && b);
+  if (variant === 'market') {
+    const market = display?.marketEUR ?? null;
+    const marketPct = market != null && r?.prevEUR ? (market / r.prevEUR) * 100 : null;
+    const flow = display?.flowEUR;
+    const correction = display?.correctionEUR;
+    const showFlow = flow != null && Math.abs(flow) >= 1;
+    const showCorrection = correction != null && Math.abs(correction) >= 1;
+    return <section aria-label="Bugünkü değişim">
+      <p className="text-sm font-medium text-zinc-500">Bugünkü değişim</p>
+      {waiting ? <p className="mt-2 text-3xl font-semibold tabular-nums text-zinc-400">—</p> : r ? <>
+        <p aria-label="Bugünkü değişim tutarı" className={`mt-2 whitespace-nowrap text-3xl font-semibold tracking-tight tabular-nums ${market == null ? 'text-zinc-400' : market >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+          {market == null ? '—' : `${market >= 0 ? '+' : '−'}€${Math.abs(market).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          {market != null && marketPct != null && <span className="ml-2 text-xl">{marketPct >= 0 ? '+' : '−'}%{Math.abs(marketPct).toFixed(2).replace('.', ',')}</span>}
+        </p>
+        <p className="mt-2 text-xs leading-snug text-zinc-400">{r.estimated ? `Piyasa · tahmini · ${trDate(r.prevDate)} kapanışına göre` : `${trDate(r.prevDate)} · resmi kapanış`}</p>
+        {showFlow && <p className="mt-1 text-xs text-zinc-500">Para giriş/çıkışı (kâr değil): {flow! >= 0 ? '+' : '−'}€{Math.abs(flow!).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+        {showCorrection && <p className="mt-1 text-xs text-zinc-500">Veri düzeltmesi (kâr/zarar değil): {correction! >= 0 ? '+' : '−'}€{Math.abs(correction!).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+      </> : <p className="mt-2 text-sm text-zinc-500">{error ? 'Günlük veri okunamadı.' : 'Kapanış verisi bekleniyor'}</p>}
+    </section>;
+  }
   if (variant === 'simple') return <section aria-label="Bugünkü değişim" className="rounded-3xl bg-white px-5 py-4 dark:bg-zinc-900">
     <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Bugünkü değişim</p>
     {waiting ? <p className="mt-2 text-3xl font-semibold tabular-nums text-zinc-400">—</p> : r ? <>
