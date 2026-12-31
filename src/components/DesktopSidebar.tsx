@@ -5,9 +5,9 @@ import { signOut } from './AuthGate';
 
 export default function DesktopSidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-zinc-200 bg-white px-4 py-6 dark:border-zinc-800 dark:bg-zinc-950 md:flex">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-zinc-200 bg-white px-4 py-6 md:flex">
       <NavLink to="/" className="mb-8 flex items-center gap-3 px-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-zinc-950 text-sm font-semibold text-white dark:bg-white dark:text-zinc-950">T</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-sky-600 text-sm font-semibold text-white">T</span>
         <span className="text-base font-semibold tracking-tight text-zinc-950 dark:text-white">Tandor</span>
       </NavLink>
       <nav aria-label="Ana menü" className="flex flex-1 flex-col gap-1">
@@ -19,8 +19,8 @@ export default function DesktopSidebar() {
             className={({ isActive }) =>
               `rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900'
+                  ? 'bg-sky-50 text-sky-900'
+                  : 'text-zinc-600 hover:bg-zinc-100'
               }`
             }
           >
