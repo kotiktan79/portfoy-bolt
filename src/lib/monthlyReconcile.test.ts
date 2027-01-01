@@ -134,20 +134,33 @@ describe('aylık liste resmi ay kârına bağlanır', () => {
     const official = 110.4;
     const reconciled = reconcileMonthTotal({ positionEUR, kasaFxEUR: kasa, officialEUR: official });
     expect(reconciled.otherEUR).toBeCloseTo(0.4, 6);
-    expect(Math.abs(reconciled.totalEUR - official)).toBeLessThan(1);
+    expect(Math.abs(reconciled.otherEUR)).toBeLessThanOrEqual(1);
     expect(reconciled.totalEUR).toBe(official);
   });
 
-  it('Aralık 2026 fikstürü: pozisyon + kasa + diğer = resmi ay kârı, fark 1 euronun altında', () => {
-    // Canlı Aralık dökümü: pozisyon 2.397,78 + kasa 24,89 + diğer 157,79 = resmi 2.580,46.
+  it('Aralık 2026 fikstürü: stopaj resmi kârda yok, yuvarlama 1 euronun altında', () => {
+    // Gerçek döküm: pozisyon 2.397,78 + kasa 24,89 + stopaj 158,28 = 2.580,96; resmi 2.580,46.
     const reconciled = reconcileMonthTotal({
-      positionEUR: 2397.78,
-      kasaFxEUR: 24.89,
+      positionEUR: 2397.7819,
+      kasaFxEUR: 24.8931,
+      withheldFeeEUR: 158.2844,
       officialEUR: 2580.46,
     });
-    expect(reconciled.otherEUR).toBeCloseTo(157.79, 2);
+    expect(reconciled.feeEUR).toBeCloseTo(158.2844, 3);
+    expect(Math.abs(reconciled.otherEUR)).toBeLessThanOrEqual(1);
     expect(reconciled.totalEUR).toBe(2580.46);
-    expect(Math.abs(reconciled.totalEUR - 2580.46)).toBeLessThan(1);
+    expect(reconciled.positionEUR + reconciled.kasaFxEUR + reconciled.feeEUR + reconciled.otherEUR).toBeCloseTo(2580.46, 6);
+  });
+
+  it('resmi kâr stopajı zaten düştüyse kesinti geri eklenmez', () => {
+    const reconciled = reconcileMonthTotal({
+      positionEUR: 100,
+      kasaFxEUR: 0,
+      withheldFeeEUR: 20,
+      officialEUR: 100.2,
+    });
+    expect(reconciled.feeEUR).toBe(0);
+    expect(reconciled.otherEUR).toBeCloseTo(0.2, 6);
   });
 
   it('resmi rakam yokken toplam pozisyon + kasadır, diğer satır uydurulmaz', () => {

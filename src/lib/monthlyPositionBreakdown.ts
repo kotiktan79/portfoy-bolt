@@ -160,6 +160,37 @@ export function sumPositionCorrections(rows: Array<{ correctionEUR?: number }>):
   return rows.reduce((s, r) => s + (Number(r.correctionEUR) || 0), 0);
 }
 
+/** Dönem içi satışlardan düşülen stopaj/komisyon (€). Liste bunu pozisyon kârından düşer. */
+export function periodSellFeesEUR(
+  transactions: BreakdownTx[],
+  holdings: Array<{ id: string; currency?: string | null }>,
+  startAt: string,
+  endAt: string,
+  fx: FxBook,
+): number {
+  const startMs = new Date(startAt).getTime();
+  const endMs = new Date(endAt).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
+  const ccyById = new Map(holdings.map(h => [String(h.id), h.currency]));
+  let sum = 0;
+  for (const t of transactions) {
+    if (String(t.transaction_type || '').toLowerCase() !== 'sell') continue;
+    const fee = Number(t.fee) || 0;
+    if (!(fee > 0)) continue;
+    const ts = new Date(t.transaction_date).getTime();
+    if (!Number.isFinite(ts) || ts <= startMs || ts > endMs) continue;
+    const day = tradeDay(t.transaction_date);
+    const eurAmt = amountToEur(fee, t.currency || ccyById.get(String(t.holding_id)), {
+      eur: rateOn(fx.eur, day),
+      usd: rateOn(fx.usd, day),
+      rub: rateOn(fx.rub, day),
+      ron: rateOn(fx.ron, day),
+    });
+    if (eurAmt != null) sum += eurAmt;
+  }
+  return sum;
+}
+
 export const APPROX_NOTE =
   'Liste resmi ay kârına bağlanır. Kasa kur etkisi ayrı satırdır. Veri düzeltmesi kâr/zarar değildir. Satış fiyatından sonrası yazılmaz. Resmi sonuç Kar/Zarar Geçmişi bölümündedir.';
 

@@ -6,6 +6,7 @@ import { cashAtClose, kasaFxEUR, snapshotIncludesCash, type CashBal, type CashTx
 import { rateOn, type FxBook } from './monthlyPositionBreakdown';
 
 export const KASA_ROW_LABEL = 'Kasa / nakit kur etkisi';
+export const FEE_ROW_LABEL = 'Stopaj / kesinti (resmi kârda yok)';
 export const OTHER_ROW_LABEL = 'Diğer / yuvarlama';
 export const CORRECTION_LABEL = 'Veri düzeltmesi (kâr/zarar değil)';
 
@@ -13,33 +14,47 @@ export interface MonthReconcileInput {
   positionEUR: number;
   kasaFxEUR: number;
   officialEUR: number | null;
+  /** Listeden düşülen satış stopajı/kesintisi (€). Resmi zincir bunu kâr saymadıysa geri eklenir. */
+  withheldFeeEUR?: number;
 }
 
 export interface MonthReconcileResult {
   positionEUR: number;
   kasaFxEUR: number;
+  feeEUR: number;
   otherEUR: number;
   totalEUR: number;
   officialEUR: number | null;
 }
 
-/** Pozisyon + kasa + diğer = resmi ay kârı. Resmi yoksa diğer 0, toplam açıklanan kadardır. */
+/** Pozisyon + kasa + stopaj + diğer = resmi ay kârı. Resmi yoksa diğer 0. */
 export function reconcileMonthTotal(inp: MonthReconcileInput): MonthReconcileResult {
   const positionEUR = Number(inp.positionEUR) || 0;
   const kasa = Number(inp.kasaFxEUR) || 0;
-  const explained = positionEUR + kasa;
+  const withheld = Math.max(0, Number(inp.withheldFeeEUR) || 0);
+  const base = positionEUR + kasa;
   if (inp.officialEUR == null || !Number.isFinite(inp.officialEUR)) {
-    return { positionEUR, kasaFxEUR: kasa, otherEUR: 0, totalEUR: explained, officialEUR: null };
+    return { positionEUR, kasaFxEUR: kasa, feeEUR: 0, otherEUR: 0, totalEUR: base, officialEUR: null };
   }
   const officialEUR = Number(inp.officialEUR);
-  const otherEUR = officialEUR - explained;
+  const gapWithout = officialEUR - base;
+  const gapWith = officialEUR - (base + withheld);
+  // Stopaj ancak resmi rakama yaklaştırıyorsa satıra girer. Resmi kâr kesintiyi zaten düştüyse eklenmez.
+  const feeEUR = withheld > 0 && Math.abs(gapWith) < Math.abs(gapWithout) ? withheld : 0;
+  const otherEUR = officialEUR - (base + feeEUR);
   return {
     positionEUR,
     kasaFxEUR: kasa,
+    feeEUR,
     otherEUR,
     totalEUR: officialEUR,
     officialEUR,
   };
+}
+
+/** Resmi gün kârı servet değişiminden kopmuşsa o gün kâr dışı tutulmuş tutar (€). */
+export function officialExcludedEUR(prevWealthEUR: number, wealthEUR: number, dayPnlEUR: number): number {
+  return (wealthEUR - prevWealthEUR) - dayPnlEUR;
 }
 
 export function ratesOnDay(fx: FxBook, day: string): TryRates {

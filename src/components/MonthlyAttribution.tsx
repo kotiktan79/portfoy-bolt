@@ -10,17 +10,21 @@ import {
   buildPositionLines,
   emptyFxBook,
   rateOn,
+  periodSellFeesEUR,
   sumPositionCorrections,
   sumPositionGains,
+  parseQuantityCorrections,
   type BreakdownTx,
   type FxBook,
   type PositionLine,
 } from '../lib/monthlyPositionBreakdown';
 import {
   CORRECTION_LABEL,
+  FEE_ROW_LABEL,
   KASA_ROW_LABEL,
   OTHER_ROW_LABEL,
   monthlyKasaFxEUR,
+  officialExcludedEUR,
   reconcileMonthTotal,
 } from '../lib/monthlyReconcile';
 import type { CashBal, CashTx as KasaTx } from '../lib/kasaDailyWealth';
@@ -88,6 +92,7 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
   const [kasaTx, setKasaTx] = useState<KasaTx[]>([]);
   const [trades, setTrades] = useState<BreakdownTx[]>([]);
   const [motorGainEUR, setMotorGainEUR] = useState<number | null>(null);
+  const [officialDays, setOfficialDays] = useState<Array<{ date: string; pnl: number; wealth: number }>>([]);
   const [fxBook, setFxBook] = useState<FxBook>(() => emptyFxBook());
   const [snapAt, setSnapAt] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -145,6 +150,12 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
       const mrow = months.find(m => m.month === selectedMonth) || null;
       const today = dayInTZ(new Date());
       const endDay = selectedMonth === today.slice(0, 7) ? today : periodEndDay;
+      const { data: reportRows } = await supabase
+        .from('daily_reports')
+        .select('report_date, pnl_eur_day, wealth_eur')
+        .gte('report_date', startDay)
+        .lte('report_date', endDay)
+        .order('report_date', { ascending: true });
       const { data: fxRows, error: fxErr } = await supabase
         .from('exchange_rates_daily')
         .select('day, rate, from_currency')
@@ -187,6 +198,11 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
         setCashBal((bals || []) as CashBal[]);
         setTrades(lots);
         setMotorGainEUR(mrow ? mrow.gainEUR : null);
+        setOfficialDays((reportRows || []).map((r: { report_date: string; pnl_eur_day: number | string | null; wealth_eur: number | string | null }) => ({
+          date: String(r.report_date).slice(0, 10),
+          pnl: Number(r.pnl_eur_day),
+          wealth: Number(r.wealth_eur),
+        })).filter((r: { pnl: number; wealth: number }) => Number.isFinite(r.pnl) && Number.isFinite(r.wealth)));
         setFxBook(book);
         setSnapAt(snaps);
         setLoading(false);
@@ -194,7 +210,7 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
     })().catch((e) => {
       // Hata: eski ayın verisi YENİ ay etiketiyle görünmesin (hakem 2026-09-19)
       if (!cancelled) {
-        setPrices([]); setCashTx([]); setKasaTx([]); setCashBal([]); setTrades([]); setFxBook(emptyFxBook()); setSnapAt({}); setMotorGainEUR(null);
+        setPrices([]); setCashTx([]); setKasaTx([]); setCashBal([]); setTrades([]); setFxBook(emptyFxBook()); setSnapAt({}); setMotorGainEUR(null); setOfficialDays([]);
         setErr(e?.message || 'veri yüklenemedi'); setLoading(false);
       }
     });
@@ -278,6 +294,27 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
   const losers = attribution.filter(r => r.gainEUR < 0);
   const netAttribution = sumPositionGains(attribution);
   const correctionEUR = sumPositionCorrections(attribution);
+  const withheldFeeEUR = useMemo(
+    () => periodSellFeesEUR(trades, holdings, period.startAt, period.endAt, fxBook),
+    [trades, holdings, period.startAt, period.endAt, fxBook],
+  );
+  const officialCorrectionEUR = useMemo(() => {
+    const byDate = new Map(officialDays.map(d => [d.date, d]));
+    const days = new Set<string>();
+    for (const h of holdings) {
+      for (const c of parseQuantityCorrections(h.price_notes)) {
+        if (c.day > period.startDay && c.day <= period.endDay) days.add(c.day);
+      }
+    }
+    let sum = 0;
+    for (const day of days) {
+      const cur = byDate.get(day);
+      const prev = officialDays.filter(d => d.date < day).slice(-1)[0];
+      if (!cur || !prev) continue;
+      sum += officialExcludedEUR(prev.wealth, cur.wealth, cur.pnl);
+    }
+    return sum;
+  }, [officialDays, holdings, period.startDay, period.endDay]);
   const closeDays = useMemo(() => Object.keys(snapAt).sort(), [snapAt]);
   const kasaFxEUR = useMemo(() => monthlyKasaFxEUR({
     current: cashBal,
@@ -294,6 +331,7 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
     positionEUR: netAttribution,
     kasaFxEUR,
     officialEUR: motorGainEUR,
+    withheldFeeEUR,
   });
 
   // Tip bazında
@@ -389,8 +427,10 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
               totalEUR={reconciled.totalEUR}
               officialEUR={motorGainEUR}
               kasaFxEUR={reconciled.kasaFxEUR}
+              feeEUR={reconciled.feeEUR}
               otherEUR={reconciled.otherEUR}
               correctionEUR={correctionEUR}
+              officialCorrectionEUR={officialCorrectionEUR}
             />
           </div>
 
@@ -489,21 +529,26 @@ export function PositionContributionList({
   totalEUR,
   officialEUR,
   kasaFxEUR = 0,
+  feeEUR = 0,
   otherEUR = 0,
   correctionEUR = 0,
+  officialCorrectionEUR = 0,
 }: {
   rows: PositionLine[];
   totalEUR: number;
   officialEUR: number | null;
   kasaFxEUR?: number;
+  feeEUR?: number;
   otherEUR?: number;
   correctionEUR?: number;
+  officialCorrectionEUR?: number;
 }) {
   const [open, setOpen] = useState(true);
   const totalPos = totalEUR >= 0;
   const showKasa = Math.abs(kasaFxEUR) >= 0.5;
+  const showFee = Math.abs(feeEUR) >= 0.5;
   const showOther = officialEUR !== null && Math.abs(otherEUR) >= 0.5;
-  const extraCount = (showKasa ? 1 : 0) + (showOther ? 1 : 0);
+  const extraCount = (showKasa ? 1 : 0) + (showFee ? 1 : 0) + (showOther ? 1 : 0);
   return (
     <div className="pt-2 border-t border-slate-200 dark:border-gray-700 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -524,6 +569,7 @@ export function PositionContributionList({
             <div className="max-h-80 overflow-y-auto space-y-1 pr-1">
               {rows.map(r => <PositionMoveRow key={r.id} row={r} />)}
               {showKasa && <ReconcileRow label={KASA_ROW_LABEL} eur={kasaFxEUR} />}
+              {showFee && <ReconcileRow label={FEE_ROW_LABEL} eur={feeEUR} />}
               {showOther && <ReconcileRow label={OTHER_ROW_LABEL} eur={otherEUR} />}
             </div>
             <div className={`mt-2 flex items-center justify-between border-t border-slate-200 dark:border-gray-700 pt-2 text-sm font-extrabold ${totalPos ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
@@ -533,6 +579,11 @@ export function PositionContributionList({
             <p className="text-[11px] text-slate-500 dark:text-gray-400">Bu toplam, yukarıdaki Pozisyon Hareketi rakamıdır.</p>
             {Math.abs(correctionEUR) >= 0.5 && (
               <p className="text-xs text-slate-500 dark:text-gray-400">{CORRECTION_LABEL}: {fmtSignedEUR0(correctionEUR)}</p>
+            )}
+            {Math.abs(officialCorrectionEUR) >= 0.5 && Math.abs(officialCorrectionEUR - correctionEUR) >= 0.5 && (
+              <p className="text-xs text-slate-500 dark:text-gray-400">
+                Resmi zincirin kâr saymadığı gün farkı: {fmtSignedEUR0(officialCorrectionEUR)}. Bunun {fmtSignedEUR0(correctionEUR)} kadarı adet düzeltmesi; kalanı o gün snapshot farkının kapanması, kâr/zarar değil.
+              </p>
             )}
           </div>
         )

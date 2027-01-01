@@ -52,22 +52,26 @@ describe('tüm pozisyon listesi', () => {
 
   it('kasa ve yuvarlama satırları toplamı resmi ay kârına bağlar, düzeltme ayrı durur', () => {
     const positionTotal = sumPositionGains(rows);
-    const official = positionTotal + 25 + 4;
+    const official = positionTotal + 25 + 158 - 0.4;
     render(
       <PositionContributionList
         rows={rows}
         totalEUR={official}
         officialEUR={official}
         kasaFxEUR={25}
-        otherEUR={4}
+        feeEUR={158}
+        otherEUR={-0.4}
         correctionEUR={-180.41}
+        officialCorrectionEUR={-648.75}
       />,
     );
     expect(screen.getByText('Kasa / nakit kur etkisi')).toBeInTheDocument();
-    expect(screen.getByText('Diğer / yuvarlama')).toBeInTheDocument();
+    expect(screen.getByText('Stopaj / kesinti (resmi kârda yok)')).toBeInTheDocument();
+    expect(screen.queryByText('Diğer / yuvarlama')).not.toBeInTheDocument();
+    expect(screen.getByText(/Resmi zincirin kâr saymadığı gün farkı/)).toBeInTheDocument();
     expect(screen.getByText(/Veri düzeltmesi \(kâr\/zarar değil\)/)).toBeInTheDocument();
     expect(screen.getAllByText(fmtSignedEUR0(official)).length).toBeGreaterThan(0);
-    expect(Math.abs(official - (positionTotal + 25 + 4))).toBeLessThan(1);
+    expect(Math.abs(official - (positionTotal + 25 + 158 - 0.4))).toBeLessThan(1);
   });
 
   it('liste gizlenince satırlar kalkar, toplamın kaynağı durur', () => {
