@@ -45,9 +45,29 @@ describe('tüm pozisyon listesi', () => {
     expect(indexes.every(i => i >= 0)).toBe(true);
     expect(screen.getByText(fmtSignedEUR0(sumPositionGains(rows)))).toBeInTheDocument();
     expect(screen.getByText(/Pozisyon Hareketi/)).toBeInTheDocument();
-    expect(screen.getByText(/Bu döküm yaklaşıktır/)).toBeInTheDocument();
+    expect(screen.getByText(/Liste resmi ay kârına bağlanır/)).toBeInTheDocument();
     expect(screen.getByText(/Kar\/Zarar Geçmişi/)).toBeInTheDocument();
     expect(screen.getByText(fmtSignedEUR0(-692))).toBeInTheDocument();
+  });
+
+  it('kasa ve yuvarlama satırları toplamı resmi ay kârına bağlar, düzeltme ayrı durur', () => {
+    const positionTotal = sumPositionGains(rows);
+    const official = positionTotal + 25 + 4;
+    render(
+      <PositionContributionList
+        rows={rows}
+        totalEUR={official}
+        officialEUR={official}
+        kasaFxEUR={25}
+        otherEUR={4}
+        correctionEUR={-180.41}
+      />,
+    );
+    expect(screen.getByText('Kasa / nakit kur etkisi')).toBeInTheDocument();
+    expect(screen.getByText('Diğer / yuvarlama')).toBeInTheDocument();
+    expect(screen.getByText(/Veri düzeltmesi \(kâr\/zarar değil\)/)).toBeInTheDocument();
+    expect(screen.getAllByText(fmtSignedEUR0(official)).length).toBeGreaterThan(0);
+    expect(Math.abs(official - (positionTotal + 25 + 4))).toBeLessThan(1);
   });
 
   it('liste gizlenince satırlar kalkar, toplamın kaynağı durur', () => {

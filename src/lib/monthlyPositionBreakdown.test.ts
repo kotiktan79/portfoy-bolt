@@ -291,8 +291,8 @@ describe('aylık pozisyon dökümü', () => {
   });
 
   it('not, resmi ay kârını işaret eder', () => {
-    expect(APPROX_NOTE).toMatch(/yaklaşık/);
     expect(APPROX_NOTE).toContain('Kar/Zarar Geçmişi');
     expect(APPROX_NOTE).toContain('resmi ay kârı');
+    expect(APPROX_NOTE).toContain('Veri düzeltmesi');
   });
 });
