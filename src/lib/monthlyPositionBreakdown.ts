@@ -40,6 +40,13 @@ export interface BreakdownHolding {
   currency?: string | null;
   quantity: number | string | null;
   current_price?: number | string | null;
+  /** Adet düzeltmesi işlem satırı olmadan nota yazılmış olabilir. */
+  price_notes?: string | null;
+}
+
+export interface QtyCorrection {
+  day: string;
+  delta: number;
 }
 
 export interface PositionLine {
@@ -53,6 +60,8 @@ export interface PositionLine {
   pct: number;
   sold: boolean;
   splitAdjusted?: number;
+  /** Dönem içi adet düzeltmesinin euro karşılığı. gainEUR bunu içermez. */
+  correctionEUR?: number;
 }
 
 export interface MonthlyBreakdownInput {
@@ -147,8 +156,43 @@ export function sumPositionGains(rows: Array<{ gainEUR: number }>): number {
   return rows.reduce((s, r) => s + (Number(r.gainEUR) || 0), 0);
 }
 
+export function sumPositionCorrections(rows: Array<{ correctionEUR?: number }>): number {
+  return rows.reduce((s, r) => s + (Number(r.correctionEUR) || 0), 0);
+}
+
+/** Dönem içi satışlardan düşülen stopaj/komisyon (€). Liste bunu pozisyon kârından düşer. */
+export function periodSellFeesEUR(
+  transactions: BreakdownTx[],
+  holdings: Array<{ id: string; currency?: string | null }>,
+  startAt: string,
+  endAt: string,
+  fx: FxBook,
+): number {
+  const startMs = new Date(startAt).getTime();
+  const endMs = new Date(endAt).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
+  const ccyById = new Map(holdings.map(h => [String(h.id), h.currency]));
+  let sum = 0;
+  for (const t of transactions) {
+    if (String(t.transaction_type || '').toLowerCase() !== 'sell') continue;
+    const fee = Number(t.fee) || 0;
+    if (!(fee > 0)) continue;
+    const ts = new Date(t.transaction_date).getTime();
+    if (!Number.isFinite(ts) || ts <= startMs || ts > endMs) continue;
+    const day = tradeDay(t.transaction_date);
+    const eurAmt = amountToEur(fee, t.currency || ccyById.get(String(t.holding_id)), {
+      eur: rateOn(fx.eur, day),
+      usd: rateOn(fx.usd, day),
+      rub: rateOn(fx.rub, day),
+      ron: rateOn(fx.ron, day),
+    });
+    if (eurAmt != null) sum += eurAmt;
+  }
+  return sum;
+}
+
 export const APPROX_NOTE =
-  'Bu döküm yaklaşıktır: ay başı kapanışından bugüne bakılır, satış fiyatından sonrası yazılmaz. Ayın resmi sonucu Kar/Zarar Geçmişi bölümündeki resmi ay kârıdır.';
+  'Liste resmi ay kârına bağlanır. Kasa kur etkisi ayrı satırdır. Veri düzeltmesi kâr/zarar değildir. Satış fiyatından sonrası yazılmaz. Resmi sonuç Kar/Zarar Geçmişi bölümündedir.';
 
 function detectSplitRatio(start: number, end: number): number | null {
   if (!start || !end || end >= start * 0.95) return null;
@@ -159,7 +203,45 @@ function detectSplitRatio(start: number, end: number): number | null {
   return null;
 }
 
-function qtyAt(currentQty: number, txs: BreakdownTx[], atIso: string): number {
+const TR_NUM = String.raw`\d{1,3}(?:\.\d{3})*,\d+|\d+,\d+|\d+(?:\.\d+)?`;
+
+function parseTrNumber(raw: string): number {
+  const s = raw.trim();
+  if (s.includes(',')) return Number(s.replace(/\./g, '').replace(',', '.'));
+  return Number(s);
+}
+
+/** Nota yazılmış adet düzeltmesi. İşlem satırı yoktur; kâr/zarar sayılmaz. */
+export function parseQuantityCorrections(notes: string | null | undefined): QtyCorrection[] {
+  const text = String(notes || '');
+  if (!text || !/düzeltme/i.test(text)) return [];
+  const out: QtyCorrection[] = [];
+  for (const part of text.split('|')) {
+    if (!/düzeltme/i.test(part)) continue;
+    if (!/kâr\/zarar değil|kar\/zarar değil|kâr değil|kar değil/i.test(part)) continue;
+    const day = (part.match(/\d{4}-\d{2}-\d{2}/) || [])[0];
+    if (!day) continue;
+    let delta: number | null = null;
+    // Tarihteki tire (2026-12-29) işaret sayılmasın: yalnız +$ / -$ tutarı.
+    const signed = part.match(new RegExp(String.raw`([+-])\s*\$\s*(${TR_NUM})`));
+    if (signed) {
+      const n = parseTrNumber(signed[2]);
+      if (n > 0) delta = signed[1] === '-' ? -n : n;
+    }
+    if (delta == null) {
+      const missing = part.match(new RegExp(String.raw`Eksik\s*\$?\s*(${TR_NUM})`, 'i'));
+      if (missing && /düşüldü|dusuldu/i.test(part)) {
+        const n = parseTrNumber(missing[1]);
+        if (n > 0) delta = -n;
+      }
+    }
+    if (delta == null || !Number.isFinite(delta) || delta === 0) continue;
+    out.push({ day, delta });
+  }
+  return out;
+}
+
+function qtyAt(currentQty: number, txs: BreakdownTx[], atIso: string, corrections: QtyCorrection[] = []): number {
   const at = new Date(atIso).getTime();
   let q = currentQty;
   if (!Number.isFinite(at)) return Math.max(0, q);
@@ -170,6 +252,10 @@ function qtyAt(currentQty: number, txs: BreakdownTx[], atIso: string): number {
     const type = String(t.transaction_type || '').toLowerCase();
     if (type === 'buy') q -= n;
     else if (type === 'sell') q += n;
+  }
+  const day = dayInTZ(atIso) || String(atIso).slice(0, 10);
+  for (const c of corrections) {
+    if (c.day > day) q -= c.delta;
   }
   return Math.max(0, q);
 }
@@ -296,8 +382,9 @@ export function buildPositionLines(inp: MonthlyBreakdownInput): PositionLine[] {
     const txs = txByHold.get(id) || [];
     const points = byHold.get(id) || [];
     const current = Number(h.quantity) || 0;
-    const qtyStart = qtyAt(current, txs, inp.startAt);
-    const qtyEnd = qtyAt(current, txs, inp.endAt);
+    const corrections = parseQuantityCorrections(h.price_notes);
+    const qtyStart = qtyAt(current, txs, inp.startAt, corrections);
+    const qtyEnd = qtyAt(current, txs, inp.endAt, corrections);
 
     const periodTx = txs.filter(t => {
       const ts = new Date(t.transaction_date).getTime();
@@ -355,7 +442,22 @@ export function buildPositionLines(inp: MonthlyBreakdownInput): PositionLine[] {
     }
     if (!priced) continue;
 
-    const gainEUR = endEUR - startEUR - buyEUR + sellEUR;
+    // Adet düzeltmesi serveti değiştirir ama kâr/zarar değildir: dönem içindeki
+    // düzeltmenin euro karşılığı satırdan düşülür, ayrıca gösterilir.
+    let correctionEUR = 0;
+    for (const c of corrections) {
+      if (!(c.day > inp.startDay && c.day <= inp.endDay)) continue;
+      const px = closePrice(points, c.day, snapAt[c.day])
+        ?? lastOnDay(points, c.day)
+        ?? lastOnOrBefore(points, c.day)
+        ?? (Number(h.current_price) > 0 ? Number(h.current_price) : null);
+      if (px == null || !(px > 0)) continue;
+      const eurAmt = amountToEur(c.delta * px, ccy, closeFx(c.day));
+      if (eurAmt == null) continue;
+      correctionEUR += eurAmt;
+    }
+
+    const gainEUR = endEUR - startEUR - buyEUR + sellEUR - correctionEUR;
     const base = startEUR > 0.005 ? startEUR : buyEUR;
     const pct = base > 0 ? (gainEUR / base) * 100 : 0;
     lines.push({
@@ -369,6 +471,7 @@ export function buildPositionLines(inp: MonthlyBreakdownInput): PositionLine[] {
       pct,
       sold: !heldAtEnd && (heldAtStart || sellEUR > 0),
       splitAdjusted,
+      ...(Math.abs(correctionEUR) >= 0.005 ? { correctionEUR } : {}),
     });
   }
 

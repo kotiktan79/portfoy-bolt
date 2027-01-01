@@ -10,11 +10,24 @@ import {
   buildPositionLines,
   emptyFxBook,
   rateOn,
+  periodSellFeesEUR,
+  sumPositionCorrections,
   sumPositionGains,
+  parseQuantityCorrections,
   type BreakdownTx,
   type FxBook,
   type PositionLine,
 } from '../lib/monthlyPositionBreakdown';
+import {
+  CORRECTION_LABEL,
+  FEE_ROW_LABEL,
+  KASA_ROW_LABEL,
+  OTHER_ROW_LABEL,
+  monthlyKasaFxEUR,
+  officialExcludedEUR,
+  reconcileMonthTotal,
+} from '../lib/monthlyReconcile';
+import type { CashBal, CashTx as KasaTx } from '../lib/kasaDailyWealth';
 // 2026-09-19 gece: EURO cetveli. Resmi ay kârı = motor (eurPnlService). Aylar ≥ Nisan 2026.
 // Pozisyon dökümü ekrandadır: kapanış adedi × kapanış fiyatı, satış hasılatı ve alış maliyeti (lib/monthlyPositionBreakdown).
 
@@ -75,8 +88,11 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
   const [selectedMonth, setSelectedMonth] = useState<string>(() => ymInTZ());
   const [prices, setPrices] = useState<PricePoint[]>([]);
   const [cashTx, setCashTx] = useState<CashTx[]>([]);
+  const [cashBal, setCashBal] = useState<CashBal[]>([]);
+  const [kasaTx, setKasaTx] = useState<KasaTx[]>([]);
   const [trades, setTrades] = useState<BreakdownTx[]>([]);
   const [motorGainEUR, setMotorGainEUR] = useState<number | null>(null);
+  const [officialDays, setOfficialDays] = useState<Array<{ date: string; pnl: number; wealth: number }>>([]);
   const [fxBook, setFxBook] = useState<FxBook>(() => emptyFxBook());
   const [snapAt, setSnapAt] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -111,7 +127,8 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
         from += 1000;
       }
 
-      // Cash transactions (deposit/withdraw) bu ay içinde
+      // Ay içi yatırma/çekme listesi. Kasa kur etkisi için tüm defter gerekir:
+      // kapanış bakiyesi = bugünkü bakiye − kapanıştan sonraki hareketler.
       const monthStart = `${selectedMonth}-01`;
       const { data: tx } = await supabase
         .from('cash_transactions')
@@ -119,6 +136,13 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
         .gte('created_at', monthStart)
         .lte('created_at', periodEnd)
         .order('created_at', { ascending: true });
+      const { data: allCashTx } = await supabase
+        .from('cash_transactions')
+        .select('created_at, currency, transaction_type, type, amount, notes')
+        .order('created_at', { ascending: true });
+      const { data: bals } = await supabase
+        .from('cash_balances')
+        .select('currency, balance');
       const lots = await loadTrades();
 
       // Resmi ay kârı = euro motoru. İşlem günü kuru = exchange_rates_daily.
@@ -126,6 +150,12 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
       const mrow = months.find(m => m.month === selectedMonth) || null;
       const today = dayInTZ(new Date());
       const endDay = selectedMonth === today.slice(0, 7) ? today : periodEndDay;
+      const { data: reportRows } = await supabase
+        .from('daily_reports')
+        .select('report_date, pnl_eur_day, wealth_eur')
+        .gte('report_date', startDay)
+        .lte('report_date', endDay)
+        .order('report_date', { ascending: true });
       const { data: fxRows, error: fxErr } = await supabase
         .from('exchange_rates_daily')
         .select('day, rate, from_currency')
@@ -152,7 +182,8 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
       const { data: snapRows } = await supabase
         .from('portfolio_snapshots')
         .select('snapshot_date, created_at')
-        .in('snapshot_date', [startDay, endDay]);
+        .gte('snapshot_date', startDay)
+        .lte('snapshot_date', endDay);
       const snaps: Record<string, string> = {};
       for (const s of snapRows || []) {
         const day = String(s.snapshot_date).slice(0, 10);
@@ -163,8 +194,15 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
       if (!cancelled) {
         setPrices(all);
         setCashTx(tx || []);
+        setKasaTx((allCashTx || []) as KasaTx[]);
+        setCashBal((bals || []) as CashBal[]);
         setTrades(lots);
         setMotorGainEUR(mrow ? mrow.gainEUR : null);
+        setOfficialDays((reportRows || []).map((r: { report_date: string; pnl_eur_day: number | string | null; wealth_eur: number | string | null }) => ({
+          date: String(r.report_date).slice(0, 10),
+          pnl: Number(r.pnl_eur_day),
+          wealth: Number(r.wealth_eur),
+        })).filter((r: { pnl: number; wealth: number }) => Number.isFinite(r.pnl) && Number.isFinite(r.wealth)));
         setFxBook(book);
         setSnapAt(snaps);
         setLoading(false);
@@ -172,7 +210,7 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
     })().catch((e) => {
       // Hata: eski ayın verisi YENİ ay etiketiyle görünmesin (hakem 2026-09-19)
       if (!cancelled) {
-        setPrices([]); setCashTx([]); setTrades([]); setFxBook(emptyFxBook()); setSnapAt({}); setMotorGainEUR(null);
+        setPrices([]); setCashTx([]); setKasaTx([]); setCashBal([]); setTrades([]); setFxBook(emptyFxBook()); setSnapAt({}); setMotorGainEUR(null); setOfficialDays([]);
         setErr(e?.message || 'veri yüklenemedi'); setLoading(false);
       }
     });
@@ -255,14 +293,56 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
   const winners = attribution.filter(r => r.gainEUR > 0);
   const losers = attribution.filter(r => r.gainEUR < 0);
   const netAttribution = sumPositionGains(attribution);
+  const correctionEUR = sumPositionCorrections(attribution);
+  const withheldFeeEUR = useMemo(
+    () => periodSellFeesEUR(trades, holdings, period.startAt, period.endAt, fxBook),
+    [trades, holdings, period.startAt, period.endAt, fxBook],
+  );
+  const officialCorrectionEUR = useMemo(() => {
+    const byDate = new Map(officialDays.map(d => [d.date, d]));
+    const days = new Set<string>();
+    for (const h of holdings) {
+      for (const c of parseQuantityCorrections(h.price_notes)) {
+        if (c.day > period.startDay && c.day <= period.endDay) days.add(c.day);
+      }
+    }
+    let sum = 0;
+    for (const day of days) {
+      const cur = byDate.get(day);
+      const prev = officialDays.filter(d => d.date < day).slice(-1)[0];
+      if (!cur || !prev) continue;
+      sum += officialExcludedEUR(prev.wealth, cur.wealth, cur.pnl);
+    }
+    return sum;
+  }, [officialDays, holdings, period.startDay, period.endDay]);
+  const closeDays = useMemo(() => Object.keys(snapAt).sort(), [snapAt]);
+  const kasaFxEUR = useMemo(() => monthlyKasaFxEUR({
+    current: cashBal,
+    txs: kasaTx,
+    startDay: period.startDay,
+    endDay: period.endDay,
+    startAt: period.startAt,
+    endAt: period.endAt,
+    snapAt,
+    fx: fxBook,
+    closeDays,
+  }), [cashBal, kasaTx, period, snapAt, fxBook, closeDays]);
+  const reconciled = reconcileMonthTotal({
+    positionEUR: netAttribution,
+    kasaFxEUR,
+    officialEUR: motorGainEUR,
+    withheldFeeEUR,
+  });
 
   // Tip bazında
   const byType: Record<string, number> = {};
   for (const r of attribution) byType[r.type] = (byType[r.type] || 0) + r.gainEUR;
+  if (Math.abs(kasaFxEUR) >= 0.5) byType.kasa = kasaFxEUR;
   const typeLabels: Record<string, string> = {
     stock: 'Hisse', crypto: 'Kripto', currency: 'Döviz/Nakit',
     fund: 'Fon', eurobond: 'Eurobond', commodity: 'Emtia',
     treasury_etf: 'Hazine Bonosu ETF', money_market: 'Para Piyasası',
+    kasa: 'Kasa',
   };
 
   return (
@@ -301,8 +381,8 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
           <div className="p-5 space-y-4">
             <div className="flex items-baseline justify-between">
               <h4 className="text-sm font-bold text-slate-700 dark:text-gray-200 uppercase tracking-wider">Pozisyon Hareketi</h4>
-              <span className={`text-lg font-extrabold ${netAttribution >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {fmtSignedEUR0(netAttribution)}
+              <span className={`text-lg font-extrabold ${reconciled.totalEUR >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {fmtSignedEUR0(reconciled.totalEUR)}
               </span>
             </div>
 
@@ -342,7 +422,16 @@ export function MonthlyAttribution({ holdings }: { holdings: Holding[] }) {
               </div>
             )}
 
-            <PositionContributionList rows={attribution} totalEUR={netAttribution} officialEUR={motorGainEUR} />
+            <PositionContributionList
+              rows={attribution}
+              totalEUR={reconciled.totalEUR}
+              officialEUR={motorGainEUR}
+              kasaFxEUR={reconciled.kasaFxEUR}
+              feeEUR={reconciled.feeEUR}
+              otherEUR={reconciled.otherEUR}
+              correctionEUR={correctionEUR}
+              officialCorrectionEUR={officialCorrectionEUR}
+            />
           </div>
 
           {/* SAĞ: Eklenen para */}
@@ -425,17 +514,41 @@ function PositionMoveRow({ row }: { row: PositionLine }) {
   );
 }
 
+function ReconcileRow({ label, eur }: { label: string; eur: number }) {
+  const pos = eur >= 0;
+  return (
+    <div className="flex items-center justify-between text-sm gap-2">
+      <span className="font-semibold text-slate-700 dark:text-gray-200">{label}</span>
+      <span className={`font-bold ${pos ? 'text-green-600' : 'text-red-600'}`}>{fmtSignedEUR0(eur)}</span>
+    </div>
+  );
+}
+
 export function PositionContributionList({
   rows,
   totalEUR,
   officialEUR,
+  kasaFxEUR = 0,
+  feeEUR = 0,
+  otherEUR = 0,
+  correctionEUR = 0,
+  officialCorrectionEUR = 0,
 }: {
   rows: PositionLine[];
   totalEUR: number;
   officialEUR: number | null;
+  kasaFxEUR?: number;
+  feeEUR?: number;
+  otherEUR?: number;
+  correctionEUR?: number;
+  officialCorrectionEUR?: number;
 }) {
   const [open, setOpen] = useState(true);
   const totalPos = totalEUR >= 0;
+  const showKasa = Math.abs(kasaFxEUR) >= 0.5;
+  const showFee = Math.abs(feeEUR) >= 0.5;
+  const showOther = officialEUR !== null && Math.abs(otherEUR) >= 0.5;
+  const extraCount = (showKasa ? 1 : 0) + (showFee ? 1 : 0) + (showOther ? 1 : 0);
   return (
     <div className="pt-2 border-t border-slate-200 dark:border-gray-700 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -445,22 +558,33 @@ export function PositionContributionList({
           onClick={() => setOpen(v => !v)}
           className="text-xs font-semibold text-brand-700 dark:text-brand-300 underline underline-offset-2"
         >
-          {open ? 'Listeyi gizle' : `Tümünü göster (${rows.length})`}
+          {open ? 'Listeyi gizle' : `Tümünü göster (${rows.length + extraCount})`}
         </button>
       </div>
       {open && (
-        rows.length === 0 ? (
+        rows.length === 0 && extraCount === 0 ? (
           <p className="text-sm text-slate-400 dark:text-gray-500 italic">Bu ay için hesaplanan pozisyon yok</p>
         ) : (
           <div>
             <div className="max-h-80 overflow-y-auto space-y-1 pr-1">
               {rows.map(r => <PositionMoveRow key={r.id} row={r} />)}
+              {showKasa && <ReconcileRow label={KASA_ROW_LABEL} eur={kasaFxEUR} />}
+              {showFee && <ReconcileRow label={FEE_ROW_LABEL} eur={feeEUR} />}
+              {showOther && <ReconcileRow label={OTHER_ROW_LABEL} eur={otherEUR} />}
             </div>
             <div className={`mt-2 flex items-center justify-between border-t border-slate-200 dark:border-gray-700 pt-2 text-sm font-extrabold ${totalPos ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
               <span>Toplam</span>
               <span>{fmtSignedEUR0(totalEUR)}</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-gray-400">Bu toplam, yukarıdaki Pozisyon Hareketi rakamıdır.</p>
+            {Math.abs(correctionEUR) >= 0.5 && (
+              <p className="text-xs text-slate-500 dark:text-gray-400">{CORRECTION_LABEL}: {fmtSignedEUR0(correctionEUR)}</p>
+            )}
+            {Math.abs(officialCorrectionEUR) >= 0.5 && Math.abs(officialCorrectionEUR - correctionEUR) >= 0.5 && (
+              <p className="text-xs text-slate-500 dark:text-gray-400">
+                Resmi zincirin kâr saymadığı gün farkı: {fmtSignedEUR0(officialCorrectionEUR)}. Bunun {fmtSignedEUR0(correctionEUR)} kadarı adet düzeltmesi; kalanı o gün snapshot farkının kapanması, kâr/zarar değil.
+              </p>
+            )}
           </div>
         )
       )}
